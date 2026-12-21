@@ -32,7 +32,7 @@ GitHub Actions valida la version, migraciones, concurrencia, onboarding, modalid
 
 Servicios: Caddy, frontend, API, worker y PostgreSQL. El API usa APP_ROLE=api y el worker ejecuta tareas programadas. Revisar healthchecks, logs y SHA despues del despliegue. .current-release registra la ultima entrega exitosa y .previous-release su predecesora. Volver de imagen no revierte automaticamente migraciones: evaluar compatibilidad o restaurar backup.
 
-BILLING_DOCUMENTS_S3_BUCKET debe apuntar a almacenamiento privado habilitado para facturas PDF. Si no esta configurado, la carga de facturas PDF queda deshabilitada; no usar el bucket publico de branding para documentos privados.
+BILLING_DOCUMENTS_S3_BUCKET habilita el archivado privado y versionado de facturas PDF. Sin esta variable, el backend genera el PDF al descargarlo, pero no conserva una copia en S3. El bucket publico de branding no es adecuado para documentos privados.
 
 ## Reinicio autorizado conservando superadministrador
 

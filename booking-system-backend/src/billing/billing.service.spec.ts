@@ -278,4 +278,118 @@ describe('BillingService', () => {
     });
     expect(dataSource.transaction).not.toHaveBeenCalled();
   });
+
+  const queueUsageNotifications = async (
+    operatingModel: 'SOLO_PROVIDER' | 'TEAM',
+    limits: Record<string, number>,
+    usage: Record<string, number>,
+  ) => {
+    const notificationRepository = {
+      create: jest.fn((value: Record<string, unknown>) => value),
+      save: jest.fn((value: Record<string, unknown>) => Promise.resolve(value)),
+    };
+    const serviceWithNotifications = new BillingService(
+      accounts as never,
+      plans as never,
+      prices as never,
+      subscriptions as never,
+      invoices as never,
+      dataSource as never,
+      undefined,
+      undefined,
+      notificationRepository as never,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    );
+    jest.spyOn(serviceWithNotifications, 'getTenantBilling').mockResolvedValue({
+      tenant: {
+        id: 'tenant-1',
+        name: 'Negocio',
+        slug: 'negocio',
+        operating_model: operatingModel,
+      },
+      account: { id: 'account-1' },
+      subscription: {
+        id: 'subscription-1',
+        status: 'ACTIVE',
+        limits_snapshot: limits,
+        current_period_start: new Date('2026-12-01T00:00:00.000Z'),
+        current_period_end: new Date('2026-12-31T00:00:00.000Z'),
+      },
+      usage,
+    } as never);
+    dataSource.query.mockResolvedValue([{ email: 'owner@example.com', name: 'Dueña' }]);
+    await (
+      serviceWithNotifications as unknown as {
+        queueLifecycleNotifications: (tenantId: string, now: Date) => Promise<void>;
+      }
+    ).queueLifecycleNotifications('tenant-1', new Date('2026-12-21T15:00:00.000Z'));
+    return notificationRepository.save;
+  };
+
+  it('does not queue usage notices for individual accounts that already use the model quota', async () => {
+    const save = await queueUsageNotifications(
+      'SOLO_PROVIDER',
+      {
+        active_admins: 1,
+        active_employees: 3,
+        active_services: 20,
+        monthly_bookings: 300,
+      },
+      {
+        active_admins: 1,
+        active_employees: 1,
+        active_services: 1,
+        monthly_bookings: 2,
+      },
+    );
+
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps the usage notice for team accounts that reach a contracted limit', async () => {
+    const save = await queueUsageNotifications(
+      'TEAM',
+      {
+        active_admins: 1,
+        active_employees: 3,
+        active_services: 20,
+        monthly_bookings: 300,
+      },
+      {
+        active_admins: 1,
+        active_employees: 1,
+        active_services: 1,
+        monthly_bookings: 2,
+      },
+    );
+
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'USAGE_THRESHOLD', subject: 'Bukky: consumo al 100%' }),
+    );
+  });
+
+  it('queues the usage notice for individual accounts that scale the plan and reach the new quota', async () => {
+    const save = await queueUsageNotifications(
+      'SOLO_PROVIDER',
+      {
+        active_admins: 3,
+        active_employees: 8,
+        active_services: 9999,
+        monthly_bookings: 1000,
+      },
+      {
+        active_admins: 3,
+        active_employees: 1,
+        active_services: 1,
+        monthly_bookings: 2,
+      },
+    );
+
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'USAGE_THRESHOLD', subject: 'Bukky: consumo al 100%' }),
+    );
+  });
 });

@@ -137,6 +137,7 @@ Los schedulers de recordatorios y monetización usan PostgreSQL advisory locks. 
 - Un job recupera leases `PROCESSING` abandonados.
 - Resend evita duplicar una entrega con `Idempotency-Key`.
 - Billing deduplica alertas de trial, consumo, facturas, pagos y vencimientos mediante un outbox persistente.
+- La alerta de consumo solo se emite cuando el uso alcanza el 80% o el 100% del límite contratado. En modalidad Individual el modelo ya fija un administrador, un profesional y una sucursal, así que esos cupos no generan aviso mientras el plan no los amplíe; el correo reaparece cuando el negocio escala su plan y alcanza el nuevo límite.
 - Los upgrades/downgrades pueden aplicarse inmediatamente o quedar programados para el cierre del periodo.
 - Las renovaciones generan documentos internos y se confirman mediante pagos manuales; no existe cobro automático.
 - Un upgrade administrativo es una transacción única: crea factura e ítems, consume el cupón, registra el pago y solo activa el plan cuando el total queda cubierto.

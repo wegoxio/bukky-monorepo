@@ -29,7 +29,12 @@ test.describe('facturación administrativa', () => {
     test.skip(!tenantId, 'Configura E2E_BILLING_TENANT_ID.');
     await login(page, email, password);
     await page.goto(`/billing?tenant_id=${tenantId}`);
-    await expect(page.getByText(/expediente comercial/i)).toBeVisible();
+    const workspace = page.locator('[data-tour="billing-workspace"]');
+    await expect(workspace.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(workspace.getByText(/suscripción, facturas y pagos de/i)).toBeVisible();
+    await expect(
+      workspace.getByRole('link', { name: /volver a la ficha del negocio/i }),
+    ).toHaveAttribute('href', '/tenants/' + tenantId);
     await expect(page.getByRole('button', { name: /programar al vencimiento/i })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Bukky Base' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Bukky Plus' })).toBeVisible();

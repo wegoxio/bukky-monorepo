@@ -5,9 +5,10 @@ import { TenantSettingsModule } from '../tenant-settings/tenant-settings.module'
 import { Employee } from './entities/employee.entity';
 import { EmployeesController } from './employees.controller';
 import { EmployeesService } from './employees.service';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Employee]), AuditModule, TenantSettingsModule],
+  imports: [TypeOrmModule.forFeature([Employee]), AuditModule, TenantSettingsModule, BillingModule],
   controllers: [EmployeesController],
   providers: [EmployeesService],
   exports: [EmployeesService],

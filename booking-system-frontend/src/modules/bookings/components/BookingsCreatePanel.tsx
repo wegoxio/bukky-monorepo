@@ -1,4 +1,5 @@
 'use client';
+import { paymentPayload, paymentKey, type PaymentSnapshot } from '@/types/payment.types';
 
 import BookingComposer, {
   type BookingCustomerFormState,
@@ -19,6 +20,7 @@ import { calculateEstimatedTotal } from '@/modules/bookings/utils/money';
 import { Clock3, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { useLocation } from '@/context/LocationContext';
 
 type BookingsCreatePanelProps = {
   token: string | null;
@@ -64,7 +66,10 @@ export default function BookingsCreatePanel({
   onBookingCreated,
   variant = 'page',
 }: BookingsCreatePanelProps): React.ReactNode {
+  const { selectedLocationId } = useLocation();
   const [activeTab, setActiveTab] = useState<CreationTab>('availability');
+  const [strictChoice, setStrictChoice] = useState<PaymentSnapshot | null>(null);
+  const [manualChoice, setManualChoice] = useState<PaymentSnapshot | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [isLoadingServices, setIsLoadingServices] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -117,6 +122,16 @@ export default function BookingsCreatePanel({
     [activeServices, manualSelectedServiceIds],
   );
 
+  const resolvePayment = (service: Service | undefined, choice: PaymentSnapshot | null) => {
+    const choices = service?.payment_choices ?? [];
+    return (
+      choices.find((c) => choice && paymentKey(c) === paymentKey(choice)) ??
+      (choices.length === 1 ? choices[0] : null)
+    );
+  };
+  const strictPayment = resolvePayment(strictSelectedService, strictChoice);
+  const manualPayment = resolvePayment(manualSelectedService, manualChoice);
+  const effectiveManualStatus = manualPayment?.requires_confirmation ? 'PENDING' : manualStatus;
   const manualEstimatedDurationMinutes = useMemo(
     () =>
       manualSelectedServices.reduce(
@@ -134,12 +149,12 @@ export default function BookingsCreatePanel({
     if (!manualSelectedService) return 0;
     return Number(
       calculateEstimatedTotal(
-        manualSelectedService.price,
+        manualPayment?.unit_price ?? manualSelectedService.price,
         manualPartySize,
         manualSelectedService.pricing_model,
       ),
     );
-  }, [manualPartySize, manualSelectedService]);
+  }, [manualPartySize, manualSelectedService, manualPayment]);
 
   const loadServices = useCallback(async () => {
     if (!token) return;
@@ -163,7 +178,9 @@ export default function BookingsCreatePanel({
   }, [loadServices]);
 
   useEffect(() => {
-    if (!token || strictSelectedServiceIds.length === 0) {
+    if (!token || !selectedLocationId || strictSelectedServiceIds.length === 0) {
+      setStrictEligibleEmployees([]);
+      setStrictSelectedEmployeeId('');
       return;
     }
 
@@ -172,7 +189,11 @@ export default function BookingsCreatePanel({
 
     (async () => {
       try {
-        const data = await bookingsService.findEligibleEmployees(strictSelectedServiceIds, token);
+        const data = await bookingsService.findEligibleEmployees(
+          strictSelectedServiceIds,
+          selectedLocationId,
+          token,
+        );
         if (isCancelled) return;
         setStrictEligibleEmployees(data);
         setStrictSelectedEmployeeId((prev) =>
@@ -196,10 +217,12 @@ export default function BookingsCreatePanel({
     return () => {
       isCancelled = true;
     };
-  }, [strictSelectedServiceIds, token]);
+  }, [strictSelectedServiceIds, selectedLocationId, token]);
 
   useEffect(() => {
-    if (!token || manualSelectedServiceIds.length === 0) {
+    if (!token || !selectedLocationId || manualSelectedServiceIds.length === 0) {
+      setManualEligibleEmployees([]);
+      setManualSelectedEmployeeId('');
       return;
     }
 
@@ -208,7 +231,11 @@ export default function BookingsCreatePanel({
 
     (async () => {
       try {
-        const data = await bookingsService.findEligibleEmployees(manualSelectedServiceIds, token);
+        const data = await bookingsService.findEligibleEmployees(
+          manualSelectedServiceIds,
+          selectedLocationId,
+          token,
+        );
         if (isCancelled) return;
         setManualEligibleEmployees(data);
         setManualSelectedEmployeeId((prev) =>
@@ -232,11 +259,12 @@ export default function BookingsCreatePanel({
     return () => {
       isCancelled = true;
     };
-  }, [manualSelectedServiceIds, token]);
+  }, [manualSelectedServiceIds, selectedLocationId, token]);
 
   useEffect(() => {
     if (
       !token ||
+      !selectedLocationId ||
       !strictSelectedEmployeeId ||
       strictSelectedServiceIds.length === 0 ||
       !strictDate
@@ -256,6 +284,7 @@ export default function BookingsCreatePanel({
       try {
         const availability = await bookingsService.getAvailability(
           {
+            location_id: selectedLocationId,
             employee_id: strictSelectedEmployeeId,
             service_ids: strictSelectedServiceIds,
             date: strictDate,
@@ -295,7 +324,14 @@ export default function BookingsCreatePanel({
     return () => {
       isCancelled = true;
     };
-  }, [strictDate, strictPartySize, strictSelectedEmployeeId, strictSelectedServiceIds, token]);
+  }, [
+    selectedLocationId,
+    strictDate,
+    strictPartySize,
+    strictSelectedEmployeeId,
+    strictSelectedServiceIds,
+    token,
+  ]);
 
   const resetStrictForm = useCallback(() => {
     setStrictSelectedServiceIds([]);
@@ -326,7 +362,13 @@ export default function BookingsCreatePanel({
   }, []);
 
   const handleStrictSubmit = async () => {
-    if (!token || !strictSelectedSlotStart) return;
+    if (!token) return;
+    if (!selectedLocationId) {
+      setStrictErrorMessage('Selecciona una sucursal en la barra superior antes de crear la cita.');
+      toast.error('Selecciona una sucursal antes de crear la cita.');
+      return;
+    }
+    if (!strictSelectedSlotStart) return;
     if (!isPartySizeAllowed(strictSelectedService, strictPartySize)) {
       setStrictErrorMessage('El número de personas no es válido para el servicio.');
       return;
@@ -366,7 +408,9 @@ export default function BookingsCreatePanel({
     try {
       const booking = await bookingsService.create(
         {
+          location_id: selectedLocationId,
           employee_id: strictSelectedEmployeeId,
+          ...paymentPayload(strictPayment),
           service_ids: strictSelectedServiceIds,
           start_at_utc: strictSelectedSlotStart,
           party_size: strictPartySize,
@@ -395,6 +439,11 @@ export default function BookingsCreatePanel({
 
   const handleManualSubmit = async () => {
     if (!token) return;
+    if (!selectedLocationId) {
+      setManualErrorMessage('Selecciona una sucursal en la barra superior antes de crear la cita.');
+      toast.error('Selecciona una sucursal antes de crear la cita.');
+      return;
+    }
     if (!isPartySizeAllowed(manualSelectedService, manualPartySize)) {
       setManualErrorMessage('El número de personas no es válido para el servicio.');
       return;
@@ -418,7 +467,10 @@ export default function BookingsCreatePanel({
       return;
     }
 
-    if (isCancellationStatus(manualStatus) && manualCancellationReason.trim().length === 0) {
+    if (
+      isCancellationStatus(effectiveManualStatus) &&
+      manualCancellationReason.trim().length === 0
+    ) {
       setManualErrorMessage('Debes indicar un motivo para cancelar o marcar como no asistió.');
       return;
     }
@@ -438,7 +490,9 @@ export default function BookingsCreatePanel({
     try {
       const booking = await bookingsService.create(
         {
+          location_id: selectedLocationId,
           employee_id: manualSelectedEmployeeId,
+          ...paymentPayload(manualPayment),
           service_ids: manualSelectedServiceIds,
           start_at_utc: startAtUtc,
           party_size: manualPartySize,
@@ -450,8 +504,10 @@ export default function BookingsCreatePanel({
             manualCustomerForm.customer_phone_national_number.trim() || undefined,
           notes: manualCustomerForm.notes.trim() || undefined,
           source: 'MANUAL',
-          status: manualStatus || undefined,
-          cancellation_reason: manualCancellationReason.trim() || undefined,
+          status: effectiveManualStatus || undefined,
+          cancellation_reason: isCancellationStatus(effectiveManualStatus)
+            ? manualCancellationReason.trim() || undefined
+            : undefined,
           allow_overlap: manualAllowOverlap,
         },
         token,
@@ -573,6 +629,8 @@ export default function BookingsCreatePanel({
 
       {activeTab === 'availability' ? (
         <BookingComposer
+          payment={strictPayment}
+          onPaymentChange={setStrictChoice}
           services={activeServices}
           selectedServiceIds={strictSelectedServiceIds}
           onToggleService={(serviceId) => {
@@ -620,6 +678,7 @@ export default function BookingsCreatePanel({
           isSubmitting={isSubmittingStrict}
           errorMessage={strictErrorMessage}
           isReadyToSubmit={
+            !!strictPayment &&
             strictSelectedServiceIds.length > 0 &&
             strictSelectedEmployeeId.length > 0 &&
             Boolean(strictSelectedSlotStart) &&
@@ -629,6 +688,8 @@ export default function BookingsCreatePanel({
         />
       ) : (
         <ManualBookingComposer
+          payment={manualPayment}
+          onPaymentChange={setManualChoice}
           services={activeServices}
           selectedServiceIds={manualSelectedServiceIds}
           onToggleService={(serviceId) => {
@@ -648,7 +709,7 @@ export default function BookingsCreatePanel({
               ?.schedule_timezone || 'UTC'
           }
           onManualTimeChange={setManualTime}
-          manualStatus={manualStatus}
+          manualStatus={effectiveManualStatus}
           onManualStatusChange={setManualStatus}
           allowOverlap={manualAllowOverlap}
           onAllowOverlapChange={setManualAllowOverlap}

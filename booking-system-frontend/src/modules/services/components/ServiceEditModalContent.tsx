@@ -1,24 +1,30 @@
+import ServicePaymentEditor from '@/modules/payments/ServicePaymentEditor';
 import SelectField, { type SelectOption } from '@/modules/ui/SelectField';
 import type { Employee } from '@/types/employee.types';
 import type { ServiceFormState } from '@/types/service.types';
-import { useState } from 'react';
+import type { Location } from '@/types/location.types';
 import { ServiceEmployeesSelector } from './ServiceEmployeesSelector';
+import { ServiceIconPicker } from './ServiceIconPicker';
+import { ServiceLocationsSelector } from './ServiceLocationsSelector';
 
 type ServiceEditModalContentProps = {
   form: ServiceFormState;
   isEditing: boolean;
   activeEmployees: Employee[];
+  activeLocations: Location[];
   filteredEmployees: Employee[];
   selectedEmployees: Employee[];
   employeeSearch: string;
   onFormChange: (updater: (prev: ServiceFormState) => ServiceFormState) => void;
   onEmployeeSearchChange: (value: string) => void;
   onEmployeeToggle: (employeeId: string) => void;
+  onLocationToggle: (locationId: string) => void;
+  imageFile: File | null;
+  onImageFileChange: (file: File | null) => void;
 };
 
 const BASE_DURATION_OPTIONS = [15, 30, 45, 60, 75, 90, 120, 150, 180];
 const BASE_CAPACITY_OPTIONS = Array.from({ length: 10 }, (_, index) => index + 1);
-const BASE_CURRENCY_OPTIONS = ['USD', 'EUR', 'DOP', 'MXN', 'COP'];
 type CapacityPatch = Pick<
   ServiceFormState,
   | 'capacity'
@@ -79,31 +85,20 @@ function buildSlotCapacityPatch(value: string, previous: ServiceFormState): Capa
   return buildCapacityPatch(nextMaxPartySize, nextSlotCapacity);
 }
 
-function buildCurrencyOptions(currentValue: string): SelectOption[] {
-  const values = new Set(BASE_CURRENCY_OPTIONS);
-  const normalizedCurrent = currentValue.trim().toUpperCase();
-  if (normalizedCurrent) {
-    values.add(normalizedCurrent);
-  }
-
-  return Array.from(values)
-    .sort()
-    .map((currency) => ({
-      value: currency,
-      label: currency,
-    }));
-}
-
 export default function ServiceEditModalContent({
   form,
   isEditing,
   activeEmployees,
+  activeLocations,
   filteredEmployees,
   selectedEmployees,
   employeeSearch,
   onFormChange,
   onEmployeeSearchChange,
   onEmployeeToggle,
+  onLocationToggle,
+  imageFile,
+  onImageFileChange,
 }: ServiceEditModalContentProps): React.ReactNode {
   const capacityState = buildCapacityPatch(form.max_party_size, form.slot_capacity);
   const { max_party_size: maxPartySize } = capacityState;
@@ -118,9 +113,6 @@ export default function ServiceEditModalContent({
     Math.max(maxPartySize, slotCapacity),
     (value) => `${value} persona${value === 1 ? '' : 's'}`,
   );
-  const currencyOptions = buildCurrencyOptions(form.currency);
-  const [priceInputOverride, setPriceInputOverride] = useState<string | null>(null);
-  const priceInput = priceInputOverride ?? (Number.isFinite(form.price) ? String(form.price) : '');
 
   return (
     <div className="space-y-4">
@@ -149,6 +141,12 @@ export default function ServiceEditModalContent({
           onEmployeeToggle={onEmployeeToggle}
         />
       </div>
+
+      <ServiceLocationsSelector
+        locations={activeLocations}
+        selectedIds={form.location_ids}
+        onToggle={onLocationToggle}
+      />
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <div className="space-y-1.5">
@@ -213,54 +211,48 @@ export default function ServiceEditModalContent({
             ]}
           />
         </div>
+      </div>
 
+      <ServicePaymentEditor
+        price={form.price}
+        currency={form.currency}
+        prices={form.payment_prices}
+        rates={form.payment_rates}
+        onChange={(payment_prices, payment_rates) =>
+          onFormChange((prev) => ({
+            ...prev,
+            payment_prices,
+            payment_rates,
+            price: Number(payment_prices[0]?.price ?? 0),
+            currency: payment_prices[0]?.currency ?? 'USD',
+          }))
+        }
+      />
+      <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-1.5">
-          <label htmlFor="service-price" className="text-sm font-medium text-fg-label">
-            {form.pricing_model === 'PER_PERSON' ? 'Precio por persona' : 'Precio por reserva'}
+          <label htmlFor="service-image" className="text-sm font-medium text-fg-label">
+            Imagen del servicio
           </label>
           <input
-            id="service-price"
-            type="number"
-            min={0}
-            step={0.01}
-            value={priceInput}
-            onChange={(event) => {
-              const nextValue = event.target.value;
-              setPriceInputOverride(nextValue);
-
-              if (nextValue === '') {
-                onFormChange((prev) => ({ ...prev, price: Number.NaN }));
-                return;
-              }
-
-              const parsedValue = Number(nextValue);
-              onFormChange((prev) => ({
-                ...prev,
-                price: Number.isFinite(parsedValue) ? parsedValue : Number.NaN,
-              }));
-            }}
-            onBlur={() => {
-              if (priceInput === '') return;
-              const parsedValue = Number(priceInput);
-              if (!Number.isFinite(parsedValue)) return;
-              setPriceInputOverride(null);
-              onFormChange((prev) => ({ ...prev, price: parsedValue }));
-            }}
-            className="w-full rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
-            required
+            id="service-image"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(event) => onImageFileChange(event.target.files?.[0] ?? null)}
+            className="block w-full rounded-2xl border border-border bg-surface px-4 py-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-accent"
           />
+          <p className="text-xs text-muted">
+            PNG, JPG o WEBP, máximo 4 MB.{' '}
+            {imageFile
+              ? `Seleccionada: ${imageFile.name}`
+              : form.image_url
+                ? 'Se conservará la imagen actual.'
+                : 'Si no subes una imagen, se usará el icono.'}
+          </p>
         </div>
-
         <div className="space-y-1.5">
-          <label htmlFor="service-currency" className="text-sm font-medium text-fg-label">
-            Moneda
-          </label>
-          <SelectField
-            value={form.currency.trim().toUpperCase()}
-            onValueChange={(value) =>
-              onFormChange((prev) => ({ ...prev, currency: value.toUpperCase() }))
-            }
-            options={currencyOptions}
+          <ServiceIconPicker
+            value={form.icon_name}
+            onChange={(iconName) => onFormChange((prev) => ({ ...prev, icon_name: iconName }))}
           />
         </div>
       </div>

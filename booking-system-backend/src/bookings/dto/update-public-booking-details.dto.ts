@@ -1,0 +1,31 @@
+import { IsEmail, IsOptional, IsString, Length, Matches } from 'class-validator';
+
+export class UpdatePublicBookingDetailsDto {
+  @IsString()
+  @Length(1, 120)
+  customer_name: string;
+
+  @IsEmail()
+  @Length(5, 255)
+  customer_email: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(2, 2)
+  @Matches(/^[A-Za-z]{2}$/)
+  customer_phone_country_iso2?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Length(4, 20)
+  customer_phone_national_number?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Length(0, 2000)
+  notes?: string | null;
+
+  @IsOptional()
+  @IsString()
+  captcha_token?: string;
+}

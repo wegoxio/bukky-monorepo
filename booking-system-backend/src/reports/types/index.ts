@@ -85,6 +85,7 @@ export type ReportsOverviewResponse = {
     group_by: ReportGroupBy;
     tenant_id: string | null;
     employee_id: string | null;
+    location_id: string | null;
     service_id: string | null;
     source: ReportBookingSource | null;
     status: ReportBookingStatus | null;

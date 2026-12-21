@@ -1,3 +1,4 @@
+import { PaymentMethod } from '../payment-methods/payment-method.entity';
 import 'dotenv/config';
 import { DataSource } from 'typeorm';
 
@@ -17,6 +18,20 @@ import { AuthSession } from '../auth/entities/auth-session.entity';
 import { UserAccessToken } from '../auth/entities/user-access-token.entity';
 import { UserOnboardingProgress } from '../auth/entities/user-onboarding-progress.entity';
 import { BookingReminder } from '../reminders/entities/booking-reminder.entity';
+import { Customer } from '../customers/entities/customer.entity';
+import { BillingAccount } from '../billing/entities/billing-account.entity';
+import { BillingPlan } from '../billing/entities/plan.entity';
+import { BillingPlanPrice } from '../billing/entities/plan-price.entity';
+import { BillingSubscription } from '../billing/entities/subscription.entity';
+import { BillingInvoice } from '../billing/entities/invoice.entity';
+import { BillingInvoiceItem } from '../billing/entities/invoice-item.entity';
+import { BillingPayment } from '../billing/entities/payment.entity';
+import { BillingEvent } from '../billing/entities/billing-event.entity';
+import { BillingNotification } from '../billing/entities/billing-notification.entity';
+import { BillingCoupon } from '../billing/entities/coupon.entity';
+import { BillingCouponRedemption } from '../billing/entities/coupon-redemption.entity';
+import { ApiKey } from '../api-access/entities/api-key.entity';
+import { Location } from '../locations/entities/location.entity';
 
 function envBool(name: string, defaultValue = false): boolean {
   const v = process.env[name];
@@ -80,8 +95,23 @@ export const AppDataSource = new DataSource({
     UserAccessToken,
     UserOnboardingProgress,
     BookingReminder,
+    Customer,
+    BillingAccount,
+    BillingPlan,
+    BillingPlanPrice,
+    BillingSubscription,
+    BillingInvoice,
+    BillingInvoiceItem,
+    BillingPayment,
+    BillingEvent,
+    BillingNotification,
+    BillingCoupon,
+    BillingCouponRedemption,
+    ApiKey,
+    Location,
     TenantSetting,
     PlatformSetting,
+    PaymentMethod,
   ],
   migrations: ['src/database/migrations/*.ts'],
   synchronize: false,

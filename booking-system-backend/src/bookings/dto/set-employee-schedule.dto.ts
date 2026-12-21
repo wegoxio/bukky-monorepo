@@ -10,6 +10,7 @@ import {
   Max,
   Min,
   ValidateNested,
+  IsUUID,
 } from 'class-validator';
 
 const LOCAL_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -32,6 +33,9 @@ export class ScheduleIntervalDto {
 }
 
 export class SetEmployeeScheduleDto {
+  @IsUUID('4')
+  location_id: string;
+
   @IsOptional()
   @IsString()
   @Length(2, 64)

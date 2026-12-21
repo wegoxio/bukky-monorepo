@@ -10,12 +10,21 @@ import type {
 import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm';
 
 @Entity('booking_reminders')
-@Unique('UQ_booking_reminders_delivery', ['booking_id', 'audience', 'type', 'channel'])
+@Unique('UQ_booking_reminders_delivery', [
+  'booking_id',
+  'audience',
+  'type',
+  'channel',
+  'booking_start_at_utc',
+])
 @Index('IDX_booking_reminders_booking_id', ['booking_id'])
 @Index('IDX_booking_reminders_tenant_id', ['tenant_id'])
 @Index('IDX_booking_reminders_status_scheduled_for', ['status', 'scheduled_for_utc'])
 @Index('IDX_booking_reminders_status_next_attempt', ['status', 'next_attempt_at'])
 export class BookingReminder extends TenantBaseEntity {
+  @Column({ type: 'timestamptz' })
+  booking_start_at_utc: Date;
+
   @Column({ type: 'uuid' })
   booking_id: string;
 

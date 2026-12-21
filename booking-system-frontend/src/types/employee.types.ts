@@ -1,4 +1,5 @@
 export type Employee = {
+  owner_user_id?: string | null;
   id: string;
   created_at: string;
   updated_at: string;

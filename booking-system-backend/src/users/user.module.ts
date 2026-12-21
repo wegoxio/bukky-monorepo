@@ -7,9 +7,15 @@ import { Tenant } from '../tenant/entities/tenant.entity';
 import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { AuthSession } from '../auth/entities/auth-session.entity';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User, Tenant, AuthSession]), AuditModule, AuthModule],
+  imports: [
+    TypeOrmModule.forFeature([User, Tenant, AuthSession]),
+    AuditModule,
+    AuthModule,
+    BillingModule,
+  ],
   controllers: [UsersController],
   providers: [UserService],
 })

@@ -1,4 +1,6 @@
 'use client';
+import { useCanConfigure } from '@/context/ProductAccessContext';
+import { usePathname } from 'next/navigation';
 
 import { FormEventHandler, ReactNode, useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
@@ -53,6 +55,9 @@ export default function TableEditModal({
   onSubmit,
   children,
 }: TableEditModalProps): React.ReactNode {
+  const canConfigure = useCanConfigure();
+  const configurationForm = /^\/(employees|services|locations)(\/|$)/.test(usePathname());
+  const restricted = configurationForm && !canConfigure;
   const { shouldRender, isVisible } = useModalPresence(isOpen, 0);
   const [closingSnapshot, setClosingSnapshot] = useState<TableEditModalSnapshot | null>(null);
 
@@ -159,7 +164,13 @@ export default function TableEditModal({
           </button>
         </div>
 
-        <form onSubmit={view.onSubmit} className="flex min-h-0 flex-1 flex-col">
+        <form
+          onSubmit={(event) => {
+            if (restricted) event.preventDefault();
+            else view.onSubmit(event);
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">{view.children}</div>
 
           <div className="border-t border-border-soft bg-inverse-75 px-6 py-4">
@@ -176,7 +187,7 @@ export default function TableEditModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={view.isSubmitting}
+                  disabled={view.isSubmitting || restricted}
                   className="rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-text shadow-theme-accent transition hover:brightness-[0.98] disabled:opacity-60"
                 >
                   {view.submitText}

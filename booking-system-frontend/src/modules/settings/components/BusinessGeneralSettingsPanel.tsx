@@ -1,5 +1,6 @@
 'use client';
 
+import OperatingModelPanel from '@/modules/tenants/components/OperatingModelPanel';
 import { useAuth } from '@/context/AuthContext';
 import { authService } from '@/modules/auth/services/auth.service';
 import { PHONE_COUNTRY_OPTIONS } from '@/modules/phone/constants/phone-country-options';
@@ -679,6 +680,16 @@ export default function BusinessGeneralSettingsPanel() {
           </div>
         </article>
 
+        {user?.tenant_id && (
+          <details className="rounded-[28px] border border-card-border bg-card p-5 shadow-theme-card sm:col-span-2">
+            <summary className="cursor-pointer font-semibold">
+              Modalidad y propietario del negocio
+            </summary>
+            <div className="mt-4">
+              <OperatingModelPanel tenantId={user.tenant_id} />
+            </div>
+          </details>
+        )}
         <article
           data-tour="settings-admin-access"
           className="rounded-[28px] border border-card-border bg-card p-5 shadow-theme-card sm:p-6"

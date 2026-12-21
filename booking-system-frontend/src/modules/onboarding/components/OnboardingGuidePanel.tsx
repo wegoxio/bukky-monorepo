@@ -1,4 +1,5 @@
 'use client';
+import { useProductAccess } from '@/context/ProductAccessContext';
 
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -72,6 +73,7 @@ export default function OnboardingGuidePanel() {
   const router = useRouter();
   const pathname = usePathname();
   const { token, user } = useAuth();
+  const { tenant } = useProductAccess();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoadingProgress, setIsLoadingProgress] = useState(false);
   const [hasLoadedProgress, setHasLoadedProgress] = useState(false);
@@ -86,8 +88,8 @@ export default function OnboardingGuidePanel() {
 
   const modules = useMemo(() => {
     if (!user) return [];
-    return getOnboardingModulesForRole(user.role);
-  }, [user]);
+    return getOnboardingModulesForRole(user.role, tenant?.operating_model);
+  }, [user, tenant?.operating_model]);
 
   const completedKeys = useMemo(() => {
     return new Set(completedModules.map((item) => `${item.module_key}:${item.version}`));
@@ -298,6 +300,7 @@ export default function OnboardingGuidePanel() {
   return (
     <>
       <div
+        inert={!isOpen}
         className={`fixed inset-0 z-[90] transition ${
           isOpen ? 'pointer-events-auto' : 'pointer-events-none'
         }`}

@@ -20,6 +20,9 @@ function normalizeUuidArray(value: unknown): string[] {
 }
 
 export class EligibleEmployeesQueryDto {
+  @IsUUID('4')
+  location_id: string;
+
   @Transform(({ value }) => normalizeUuidArray(value))
   @IsArray()
   @ArrayMinSize(1)

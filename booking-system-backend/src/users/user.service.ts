@@ -10,6 +10,8 @@ import { CurrentJwtUser } from '../auth/types';
 import { AccountAccessService } from '../auth/account-access.service';
 import { AuthSession } from '../auth/entities/auth-session.entity';
 import { PaginatedResponse, PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { BillingService } from '../billing/billing.service';
+import { lockTenantOperations, assertOwnerCanBeDisabled } from '../common/operational-rules';
 
 type TenantAdminResponse = {
   id: string;
@@ -28,6 +30,8 @@ type TenantAdminResponse = {
     id: string;
     name: string;
     slug: string;
+    setup_required?: boolean;
+    setup_completed_at?: Date | null;
     is_active: boolean;
   } | null;
 };
@@ -39,6 +43,7 @@ export class UserService {
     @InjectRepository(Tenant) private readonly tenantRepo: Repository<Tenant>,
     private readonly auditService: AuditService,
     private readonly accountAccessService: AccountAccessService,
+    private readonly billingService?: BillingService,
   ) {}
 
   async findTenantAdmins(
@@ -87,6 +92,7 @@ export class UserService {
     }
 
     await this.ensureTenantExists(dto.tenant_id);
+    await this.billingService?.assertWithinLimit(dto.tenant_id, 'active_admins');
 
     const newTenantAdmin = this.usersRepo.create({
       name: dto.name.trim(),
@@ -99,7 +105,11 @@ export class UserService {
       onboarding_completed_at: null,
     });
 
-    const created = await this.usersRepo.save(newTenantAdmin);
+    const created = await this.usersRepo.manager.transaction(async (manager) => {
+      await lockTenantOperations(manager, dto.tenant_id);
+      await this.billingService?.assertWithinLimit(dto.tenant_id, 'active_admins');
+      return manager.getRepository(User).save(newTenantAdmin);
+    });
 
     try {
       await this.accountAccessService.issueTenantAdminInvitation(created, currentUser);
@@ -132,11 +142,15 @@ export class UserService {
     dto: UpdateTenantAdminDto,
     currentUser: CurrentJwtUser,
   ): Promise<TenantAdminResponse> {
+    const currentAdmin = await this.findTenantAdminEntityById(id);
+    if (dto.is_active === true && !currentAdmin.is_active) {
+      await this.billingService?.assertWithinLimit(currentAdmin.tenant_id!, 'active_admins');
+    }
     const result = await this.usersRepo.manager.transaction(async (manager) => {
+      await lockTenantOperations(manager, currentAdmin.tenant_id!);
       const usersRepo = manager.getRepository(User);
       const tenantAdmin = await usersRepo.findOne({
         where: { id, role: 'TENANT_ADMIN' },
-        relations: { tenant: true },
         lock: { mode: 'pessimistic_write' },
       });
 
@@ -144,7 +158,11 @@ export class UserService {
         throw new NotFoundException('Administrador del negocio no encontrado.');
       }
 
+      if (dto.is_active === false)
+        await assertOwnerCanBeDisabled(manager, tenantAdmin.tenant_id!, tenantAdmin.id);
       const previousIsActive = tenantAdmin.is_active;
+      if (dto.is_active === true && !previousIsActive)
+        await this.billingService?.assertWithinLimit(tenantAdmin.tenant_id!, 'active_admins');
       const previousEmail = tenantAdmin.email;
       const now = new Date();
       let emailChanged = false;
@@ -340,6 +358,8 @@ export class UserService {
             id: user.tenant.id,
             name: user.tenant.name,
             slug: user.tenant.slug,
+            setup_required: user.tenant.setup_required,
+            setup_completed_at: user.tenant.setup_completed_at,
             is_active: user.tenant.is_active,
           }
         : null,

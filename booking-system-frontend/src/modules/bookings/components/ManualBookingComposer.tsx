@@ -1,3 +1,5 @@
+import PaymentSelector from '@/modules/payments/PaymentSelector';
+import { type PaymentSnapshot } from '@/types/payment.types';
 import Avatar from '@/modules/ui/Avatar';
 import CalendarDatePicker from '@/modules/ui/CalendarDatePicker';
 import PhoneField from '@/modules/ui/PhoneField';
@@ -5,12 +7,14 @@ import type { BookingStatus } from '@/types/booking.types';
 import type { Employee } from '@/types/employee.types';
 import type { Service } from '@/types/service.types';
 import { Clock3, ShieldAlert, UserRound } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { BookingCustomerFormState } from './BookingComposer';
 
 export type ManualBookingStatusSelection = '' | BookingStatus;
 
 type ManualBookingComposerProps = {
+  payment: PaymentSnapshot | null;
+  onPaymentChange: (p: PaymentSnapshot | null) => void;
   services: Service[];
   selectedServiceIds: string[];
   onToggleService: (serviceId: string) => void;
@@ -68,6 +72,8 @@ function isCancellationStatus(status: ManualBookingStatusSelection) {
 }
 
 export default function ManualBookingComposer({
+  payment,
+  onPaymentChange,
   services,
   selectedServiceIds,
   onToggleService,
@@ -98,6 +104,13 @@ export default function ManualBookingComposer({
   wizardMode = false,
 }: ManualBookingComposerProps): React.ReactNode {
   const [requestedStep, setRequestedStep] = useState(1);
+  const singleEmployee =
+    !isLoadingEligibleEmployees && eligibleEmployees.length === 1 ? eligibleEmployees[0] : null;
+  useEffect(() => {
+    if (singleEmployee && selectedEmployeeId !== singleEmployee.id)
+      onSelectEmployee(singleEmployee.id);
+  }, [singleEmployee, selectedEmployeeId, onSelectEmployee]);
+  const visibleSteps = singleEmployee ? [1, 3, 4] : [1, 2, 3, 4];
 
   const selectedServices = useMemo(
     () => services.filter((service) => selectedServiceIds.includes(service.id)),
@@ -109,6 +122,7 @@ export default function ManualBookingComposer({
     : [];
 
   const isReadyToSubmit =
+    !!payment &&
     selectedServiceIds.length > 0 &&
     selectedEmployeeId.length > 0 &&
     manualDate.length > 0 &&
@@ -129,18 +143,20 @@ export default function ManualBookingComposer({
         : !isStepThreeValid
           ? 3
           : 4;
-  const currentStep = wizardMode ? Math.min(requestedStep, highestAllowedStep) : 1;
+  const boundedStep = Math.min(requestedStep, highestAllowedStep);
+  const currentStep = wizardMode ? (singleEmployee && boundedStep === 2 ? 3 : boundedStep) : 1;
+  const visibleStepNumber = visibleSteps.indexOf(currentStep) + 1;
 
   const canContinueCurrentStep =
     currentStep === 1
-      ? selectedServiceIds.length > 0
+      ? selectedServiceIds.length > 0 && !!payment
       : currentStep === 2
         ? selectedEmployeeId.length > 0
         : currentStep === 3
           ? isStepThreeValid
           : isReadyToSubmit;
 
-  const progressPercent = (currentStep / TOTAL_STEPS) * 100;
+  const progressPercent = (visibleStepNumber / visibleSteps.length) * 100;
 
   const servicesStep = (
     <div>
@@ -175,13 +191,21 @@ export default function ManualBookingComposer({
           })}
         </div>
 
+        {selectedService && (
+          <PaymentSelector
+            choices={selectedService.payment_choices ?? []}
+            value={payment}
+            onChange={onPaymentChange}
+          />
+        )}
         {selectedServices.length > 0 ? (
           <div className="mt-3 grid gap-3 md:grid-cols-[1fr_180px] md:items-end">
             <p className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted">
               <Clock3 className="h-3.5 w-3.5 text-fg-icon" />
               {selectedServices.length} servicio(s) seleccionado(s). Duración estimada:{' '}
               {formatDuration(estimatedDurationMinutes)}. Total estimado:{' '}
-              {estimatedTotalPrice.toFixed(2)} {selectedServices[0]?.currency ?? 'USD'}.
+              {estimatedTotalPrice.toFixed(2)}{' '}
+              {payment?.currency ?? selectedServices[0]?.currency ?? 'USD'}.
             </p>
             {selectedService ? (
               <label className="space-y-1.5">
@@ -258,7 +282,8 @@ export default function ManualBookingComposer({
   const schedulingStep = (
     <div>
       <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-surface-warning px-3 py-1 text-xs font-semibold text-warning">
-        3<span className="uppercase tracking-[0.14em]">Fecha, hora y control</span>
+        {singleEmployee ? 2 : 3}
+        <span className="uppercase tracking-[0.14em]">Fecha, hora y control</span>
       </div>
 
       <div className="rounded-2xl border border-border-soft bg-surface p-3">
@@ -295,6 +320,7 @@ export default function ManualBookingComposer({
           <label className="space-y-1.5">
             <span className="text-xs font-medium text-fg-label">Estado inicial</span>
             <select
+              disabled={payment?.requires_confirmation}
               value={manualStatus}
               onChange={(event) =>
                 onManualStatusChange(event.target.value as ManualBookingStatusSelection)
@@ -353,7 +379,8 @@ export default function ManualBookingComposer({
   const customerStep = (
     <div>
       <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-surface-warning px-3 py-1 text-xs font-semibold text-warning">
-        4<span className="uppercase tracking-[0.14em]">Cliente</span>
+        {singleEmployee ? 3 : 4}
+        <span className="uppercase tracking-[0.14em]">Cliente</span>
       </div>
 
       <div className="grid gap-3 rounded-2xl border border-border-soft bg-surface p-3 md:grid-cols-2">
@@ -457,7 +484,7 @@ export default function ManualBookingComposer({
         <div className="mb-4 rounded-2xl border border-border-soft bg-surface px-4 py-3">
           <div className="flex items-center justify-between gap-3 text-xs">
             <span className="font-semibold uppercase tracking-[0.14em] text-warning">
-              Paso {currentStep} de {TOTAL_STEPS}
+              Paso {visibleStepNumber} de {visibleSteps.length}
             </span>
             <span className="text-fg-secondary">{STEP_TITLES[currentStep - 1]}</span>
           </div>
@@ -470,6 +497,9 @@ export default function ManualBookingComposer({
         </div>
       ) : null}
 
+      {singleEmployee && wizardMode && (
+        <p className="text-sm text-muted">Profesional: {singleEmployee.name}</p>
+      )}
       <div className="space-y-5">
         {wizardMode ? (
           <div key={currentStep} style={{ animation: 'bookingWizardStepIn 220ms ease-out' }}>
@@ -478,7 +508,11 @@ export default function ManualBookingComposer({
         ) : (
           <>
             {servicesStep}
-            {professionalStep}
+            {singleEmployee ? (
+              <p className="text-sm text-muted">Profesional: {singleEmployee.name}</p>
+            ) : (
+              professionalStep
+            )}
             {schedulingStep}
             {customerStep}
           </>
@@ -494,7 +528,9 @@ export default function ManualBookingComposer({
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
               <button
                 type="button"
-                onClick={() => setRequestedStep((prev) => Math.max(1, prev - 1))}
+                onClick={() =>
+                  setRequestedStep(visibleSteps[Math.max(0, visibleSteps.indexOf(currentStep) - 1)])
+                }
                 disabled={currentStep === 1 || isSubmitting}
                 className="inline-flex items-center justify-center rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-medium text-fg-secondary transition hover:bg-surface-soft disabled:opacity-60"
               >
@@ -504,8 +540,14 @@ export default function ManualBookingComposer({
               {currentStep < TOTAL_STEPS ? (
                 <button
                   type="button"
-                  onClick={() => setRequestedStep((prev) => Math.min(TOTAL_STEPS, prev + 1))}
-                  disabled={!canContinueCurrentStep || isSubmitting}
+                  onClick={() =>
+                    setRequestedStep(
+                      visibleSteps[
+                        Math.min(visibleSteps.length - 1, visibleSteps.indexOf(currentStep) + 1)
+                      ],
+                    )
+                  }
+                  disabled={!canContinueCurrentStep || isSubmitting || isLoadingEligibleEmployees}
                   className="inline-flex items-center justify-center rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-text shadow-theme-accent disabled:opacity-60"
                 >
                   Siguiente

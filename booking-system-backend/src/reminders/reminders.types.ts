@@ -8,6 +8,7 @@ import type {
 export type BookingReminderDraft = {
   tenant_id: string;
   booking_id: string;
+  booking_start_at_utc?: Date;
   audience: BookingReminderAudience;
   channel: BookingReminderChannel;
   type: BookingReminderType;

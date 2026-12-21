@@ -19,6 +19,7 @@ import {
   timingSafeEqual,
 } from 'crypto';
 import { EntityManager, IsNull, MoreThan, Repository } from 'typeorm';
+import { BillingService } from '../billing/billing.service';
 import { LoginDto } from './dto/login.dto';
 import { User } from '../users/entities/user.entity';
 import { AuditService } from '../audit/audit.service';
@@ -67,6 +68,12 @@ export class AuthService {
   private readonly mfaChallengeSecret: string;
   private readonly mfaIssuer: string;
 
+  private assertMfaEntitlement(currentUser: CurrentJwtUser): Promise<void> {
+    // Security and recovery remain available in commercial read-only mode.
+    void currentUser;
+    return Promise.resolve();
+  }
+
   constructor(
     private readonly configService: ConfigService,
     private readonly jwt: JwtService,
@@ -78,6 +85,7 @@ export class AuthService {
     @InjectRepository(UserOnboardingProgress)
     private readonly userOnboardingProgressRepo: Repository<UserOnboardingProgress>,
     private readonly auditService: AuditService,
+    private readonly billingService?: BillingService,
   ) {
     this.refreshTokenSecret =
       this.configService.get<string>('JWT_REFRESH_SECRET') ??
@@ -645,6 +653,7 @@ export class AuthService {
   }
 
   async startMfaSetup(currentUser: CurrentJwtUser) {
+    await this.assertMfaEntitlement(currentUser);
     const user = await this.usersRepo.findOne({
       where: { id: currentUser.id },
     });
@@ -683,6 +692,7 @@ export class AuthService {
     code: string | undefined,
     context?: AuthRequestContext,
   ) {
+    await this.assertMfaEntitlement(currentUser);
     const normalizedContext = this.normalizeContext(context);
     const user = await this.usersRepo.findOne({
       where: { id: currentUser.id },

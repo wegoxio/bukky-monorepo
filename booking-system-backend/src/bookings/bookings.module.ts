@@ -17,6 +17,8 @@ import { EmployeeScheduleBreak } from './entities/employee-schedule-break.entity
 import { EmployeeTimeOff } from './entities/employee-time-off.entity';
 import { CaptchaModule } from '../captcha/captcha.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { CustomersModule } from '../customers/customers.module';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
   imports: [
@@ -33,6 +35,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
     AuditModule,
     CaptchaModule,
     NotificationsModule,
+    CustomersModule,
+    BillingModule,
   ],
   controllers: [BookingsController, BookingsPublicController, PublicBookingManagementController],
   providers: [BookingsService],

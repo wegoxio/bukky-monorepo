@@ -1,12 +1,14 @@
 'use client';
 
 import { useAuth } from '@/context/AuthContext';
+import { useLocation } from '@/context/LocationContext';
 import { auditLogsService } from '@/modules/audit-logs/services/audit-logs.service';
 import { employeesService } from '@/modules/employees/services/employees.service';
 import { tenantsService } from '@/modules/tenants/services/tenants.service';
 import CalendarDatePicker from '@/modules/ui/CalendarDatePicker';
 import SelectField, { type SelectOption } from '@/modules/ui/SelectField';
 import TableSkeleton from '@/modules/ui/TableSkeleton';
+import EmptyState from '@/modules/ui/EmptyState';
 import TableStatsCard from '@/modules/ui/TableStatsCard';
 import Avatar from '@/modules/ui/Avatar';
 import type { AuditLogItem } from '@/types/audit-log.types';
@@ -25,6 +27,7 @@ import {
   PencilLine,
   PlusCircle,
   Search,
+  ScrollText,
   Settings2,
   ShieldCheck,
   Trash2,
@@ -548,6 +551,7 @@ function resolveActorImageUrl(log: AuditLogItem): string | null {
 export default function AuditLogsManagement(): React.ReactNode {
   const logsRequestIdRef = useRef(0);
   const { token, user } = useAuth();
+  const { selectedLocationId } = useLocation();
 
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -560,7 +564,10 @@ export default function AuditLogsManagement(): React.ReactNode {
   const [searchQuery, setSearchQuery] = useState('');
   const [actionFilter, setActionFilter] = useState('');
   const [entityFilter, setEntityFilter] = useState('');
-  const [tenantFilter, setTenantFilter] = useState('');
+  const [tenantFilter, setTenantFilter] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('tenant_id') ?? '';
+  });
   const [employeeFilter, setEmployeeFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [fromDateFilter, setFromDateFilter] = useState('');
@@ -656,6 +663,7 @@ export default function AuditLogsManagement(): React.ReactNode {
       const response = await auditLogsService.list(
         {
           q: searchQuery || undefined,
+          location_id: isTenantAdmin && selectedLocationId ? selectedLocationId : undefined,
           action: actionFilter || undefined,
           entity: entityFilter || undefined,
           tenant_id: isSuperAdmin ? tenantFilter || undefined : undefined,
@@ -692,6 +700,7 @@ export default function AuditLogsManagement(): React.ReactNode {
     limit,
     page,
     searchQuery,
+    selectedLocationId,
     tenantFilter,
     toDateFilter,
     token,
@@ -840,14 +849,11 @@ export default function AuditLogsManagement(): React.ReactNode {
         {isLoadingLogs ? (
           <TableSkeleton />
         ) : logs.length === 0 ? (
-          <div className="rounded-[28px] border border-dashed border-border bg-surface px-6 py-10 text-center">
-            <p className="text-base font-medium text-fg">
-              No hay eventos para los filtros aplicados.
-            </p>
-            <p className="mt-2 text-sm text-muted">
-              Ajusta el rango de fechas o la acción para encontrar resultados.
-            </p>
-          </div>
+          <EmptyState
+            icon={ScrollText}
+            title="No encontramos eventos"
+            description="Ajusta el rango de fechas, la acción o el término de búsqueda para consultar otra actividad."
+          />
         ) : (
           <>
             <div className="space-y-3 md:hidden">

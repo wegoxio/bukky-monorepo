@@ -1,4 +1,5 @@
 export type CreateAuditLogInput = {
+  location_id?: string | null;
   actor_user_id: string | null;
   tenant_id: string | null;
   action: string;
@@ -11,6 +12,7 @@ export type CreateAuditLogInput = {
 };
 
 export type ListAuditLogsInput = {
+  location_id?: string;
   tenant_id?: string;
   actor_user_id?: string;
   action?: string;

@@ -13,6 +13,7 @@ export type AuditTenant = {
 } | null;
 
 export type AuditLogItem = {
+  location_id?: string | null;
   id: string;
   created_at: string;
   action: string;
@@ -27,6 +28,7 @@ export type AuditLogItem = {
 };
 
 export type ListAuditLogsQuery = {
+  location_id?: string;
   tenant_id?: string;
   actor_user_id?: string;
   employee_id?: string;

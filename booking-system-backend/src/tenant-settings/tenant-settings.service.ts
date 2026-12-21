@@ -1,4 +1,11 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -59,6 +66,7 @@ export class TenantSettingsService {
     private readonly platformSettingsRepository: Repository<PlatformSetting>,
     @InjectRepository(Tenant)
     private readonly tenantsRepository: Repository<Tenant>,
+    @Inject(forwardRef(() => AuditService))
     private readonly auditService: AuditService,
     private readonly s3StorageService: S3StorageService,
   ) {}
@@ -529,7 +537,26 @@ export class TenantSettingsService {
     });
     applyDefaultSettings(settings);
 
-    return this.platformSettingsRepository.save(settings);
+    try {
+      return await this.platformSettingsRepository.save(settings);
+    } catch (error) {
+      const postgresCode = (error as { driverError?: { code?: string } })?.driverError?.code;
+      if (postgresCode !== '23505') {
+        throw error;
+      }
+
+      // Two first requests can initialize the singleton simultaneously. The
+      // unique scope remains the source of truth; the loser reuses the row
+      // committed by the winner instead of surfacing a transient 500.
+      const concurrentSettings = await this.platformSettingsRepository.findOne({
+        where: { scope: PLATFORM_SETTINGS_SCOPE },
+      });
+      if (!concurrentSettings) {
+        throw error;
+      }
+      ensureSettingsDefaults(concurrentSettings);
+      return concurrentSettings;
+    }
   }
 
   private async ensureTenantExists(tenantId: string): Promise<void> {

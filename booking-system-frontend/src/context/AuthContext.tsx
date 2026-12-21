@@ -169,6 +169,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const restoreSession = async () => {
       try {
+        const activeToken = getAccessToken();
+        if (activeToken) {
+          try {
+            const me = await authService.getAuthenticatedUser(activeToken);
+            setUser(me);
+            return;
+          } catch {
+            // El access token puede haber expirado entre navegaciones. En ese caso
+            // continuamos con la rotación segura mediante la cookie de refresh.
+          }
+        }
+
         const refreshedAccessToken = await refreshAccessTokenWithStoredRefreshToken();
 
         if (!refreshedAccessToken) {

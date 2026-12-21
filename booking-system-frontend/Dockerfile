@@ -12,13 +12,17 @@ WORKDIR /app
 # El contexto Docker debe ser la raíz del monorepo.
 FROM base AS dependencies
 
-COPY . .
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY booking-system-backend/package.json booking-system-backend/package.json
+COPY booking-system-frontend/package.json booking-system-frontend/package.json
 
 RUN pnpm install --frozen-lockfile
 
 
 # Compila únicamente el frontend.
 FROM dependencies AS builder
+
+COPY . .
 
 WORKDIR /app/booking-system-frontend
 

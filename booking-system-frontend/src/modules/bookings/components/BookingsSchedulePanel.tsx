@@ -16,6 +16,7 @@ import {
   Save,
   ScissorsLineDashed,
   Trash2,
+  UserRound,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-hot-toast';
@@ -40,6 +41,7 @@ type BookingsSchedulePanelProps = {
   onSelectEmployee: (employeeId: string) => void;
   onScheduleChanged?: (employeeId: string) => void;
   showEmployeeSelector?: boolean;
+  locationId: string;
 };
 
 const DAY_OPTIONS = [
@@ -66,28 +68,9 @@ const INITIAL_TIME_OFF_FORM: TimeOffFormState = {
 };
 
 const FALLBACK_SCHEDULE_TIMEZONE = 'UTC';
-const COMMON_SCHEDULE_TIMEZONES = [
-  'Europe/Paris',
-  'Europe/Madrid',
-  'America/Caracas',
-  'America/Santo_Domingo',
-  'America/Bogota',
-  'America/Mexico_City',
-  'America/New_York',
-  FALLBACK_SCHEDULE_TIMEZONE,
-];
-
 function getBrowserTimezone() {
   if (typeof Intl === 'undefined') return FALLBACK_SCHEDULE_TIMEZONE;
   return Intl.DateTimeFormat().resolvedOptions().timeZone || FALLBACK_SCHEDULE_TIMEZONE;
-}
-
-function getScheduleTimezoneOptions(currentTimezone: string): string[] {
-  return [
-    ...new Set(
-      [currentTimezone, getBrowserTimezone(), ...COMMON_SCHEDULE_TIMEZONES].filter(Boolean),
-    ),
-  ];
 }
 
 function createRow(partial?: Partial<IntervalRow>): IntervalRow {
@@ -198,7 +181,9 @@ export default function BookingsSchedulePanel({
   onSelectEmployee,
   onScheduleChanged,
   showEmployeeSelector = true,
+  locationId,
 }: BookingsSchedulePanelProps): React.ReactNode {
+  const selectedLocationId = locationId;
   const [isLoadingSchedule, setIsLoadingSchedule] = useState(false);
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
   const [isCreatingTimeOff, setIsCreatingTimeOff] = useState(false);
@@ -212,6 +197,7 @@ export default function BookingsSchedulePanel({
   const [breakRows, setBreakRows] = useState<IntervalRow[]>([]);
   const [scheduleSnapshot, setScheduleSnapshot] = useState<EmployeeScheduleResponse | null>(null);
   const [timeOffForm, setTimeOffForm] = useState<TimeOffFormState>(INITIAL_TIME_OFF_FORM);
+  const [activeSection, setActiveSection] = useState<'weekly' | 'timeOff'>('weekly');
   const [weekdayWorkingTemplate, setWeekdayWorkingTemplate] = useState({
     start_time_local: '09:00',
     end_time_local: '18:00',
@@ -225,6 +211,23 @@ export default function BookingsSchedulePanel({
     () => employees.filter((employee) => employee.is_active || employee.id === selectedEmployeeId),
     [employees, selectedEmployeeId],
   );
+  const employeeOptions = useMemo<SelectOption[]>(
+    () =>
+      activeEmployees.map((employee) => ({
+        value: employee.id,
+        label: employee.name,
+        description: employee.email,
+        imageUrl: employee.avatar_url,
+        initials: employee.name
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part.charAt(0).toUpperCase())
+          .join(''),
+        icon: UserRound,
+      })),
+    [activeEmployees],
+  );
   const savedWorkingByDay = useMemo(
     () => groupIntervalsByDay(scheduleSnapshot?.working_hours ?? []),
     [scheduleSnapshot],
@@ -235,18 +238,18 @@ export default function BookingsSchedulePanel({
   );
   const hasSavedWorkingHours = savedWorkingByDay.length > 0;
   const hasSavedBreaks = savedBreaksByDay.length > 0;
-  const scheduleTimezoneOptions = useMemo(
-    () => getScheduleTimezoneOptions(scheduleTimezone),
-    [scheduleTimezone],
-  );
 
   const loadSchedule = useCallback(async () => {
-    if (!token || !selectedEmployeeId) return;
+    if (!token || !selectedEmployeeId || !selectedLocationId) return;
     setIsLoadingSchedule(true);
     setErrorMessage('');
     setSuccessMessage('');
     try {
-      const schedule = await bookingsService.getEmployeeSchedule(selectedEmployeeId, token);
+      const schedule = await bookingsService.getEmployeeSchedule(
+        selectedEmployeeId,
+        selectedLocationId,
+        token,
+      );
       setScheduleSnapshot(schedule);
       setScheduleTimezone(schedule.schedule_timezone || getBrowserTimezone());
       setWorkingRows(
@@ -295,7 +298,7 @@ export default function BookingsSchedulePanel({
     } finally {
       setIsLoadingSchedule(false);
     }
-  }, [selectedEmployeeId, token]);
+  }, [selectedEmployeeId, selectedLocationId, token]);
 
   useEffect(() => {
     if (!selectedEmployeeId) {
@@ -349,6 +352,14 @@ export default function BookingsSchedulePanel({
   const handleSaveSchedule = async () => {
     if (!token || !selectedEmployeeId) return;
 
+    if (!selectedLocationId) {
+      const message = 'Selecciona una sucursal antes de guardar el horario.';
+      setErrorMessage(message);
+      setSuccessMessage('');
+      toast.error(message);
+      return;
+    }
+
     const workingValidation = validateIntervals(workingRows);
     if (workingValidation) {
       setErrorMessage(workingValidation);
@@ -372,6 +383,7 @@ export default function BookingsSchedulePanel({
       const updated = await bookingsService.setEmployeeSchedule(
         selectedEmployeeId,
         {
+          location_id: selectedLocationId,
           schedule_timezone: scheduleTimezone.trim(),
           working_hours: normalizeRows(workingRows),
           breaks: normalizeRows(breakRows),
@@ -535,18 +547,14 @@ export default function BookingsSchedulePanel({
         {showEmployeeSelector ? (
           <div className="w-full max-w-sm">
             <label className="mb-1 block text-xs font-medium text-fg-label">Profesional</label>
-            <select
+            <SelectField
               value={selectedEmployeeId}
-              onChange={(event) => onSelectEmployee(event.target.value)}
-              className="w-full rounded-2xl border border-border bg-surface px-3 py-2.5 text-sm text-fg"
-            >
-              <option value="">Selecciona un profesional</option>
-              {activeEmployees.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {employee.name}
-                </option>
-              ))}
-            </select>
+              onValueChange={onSelectEmployee}
+              options={employeeOptions}
+              placeholder="Selecciona un profesional"
+              triggerClassName="h-12 rounded-2xl px-4"
+              contentClassName="z-[80]"
+            />
           </div>
         ) : null}
       </div>
@@ -562,416 +570,458 @@ export default function BookingsSchedulePanel({
         </div>
       ) : (
         <div className="mt-4 space-y-5">
-          <div className="rounded-2xl border border-border-soft bg-surface p-4">
-            <label className="block space-y-2">
-              <span className="text-sm font-semibold text-fg-strong">Zona horaria</span>
-              <select
-                value={scheduleTimezone}
-                onChange={(event) => setScheduleTimezone(event.target.value)}
-                className="w-full rounded-2xl border border-border bg-surface-soft px-3 py-2.5 text-sm text-fg"
-              >
-                {scheduleTimezoneOptions.map((timezone) => (
-                  <option key={timezone} value={timezone}>
-                    {timezone}
-                  </option>
-                ))}
-              </select>
-              <span className="block text-xs text-muted">
-                Las horas laborales, descansos y bloqueos de este profesional se interpretan en esta
-                zona.
-              </span>
-            </label>
+          <div className="relative grid grid-cols-2 rounded-2xl border border-border bg-surface-soft p-1.5">
+            <span
+              aria-hidden="true"
+              className={`absolute bottom-1.5 left-1.5 top-1.5 w-[calc(50%-0.375rem)] rounded-xl bg-surface shadow-theme-row transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                activeSection === 'timeOff' ? 'translate-x-full' : 'translate-x-0'
+              }`}
+            />
+            <button
+              type="button"
+              onClick={() => setActiveSection('weekly')}
+              className={`relative z-10 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors duration-300 motion-reduce:transition-none ${
+                activeSection === 'weekly' ? 'text-accent' : 'text-muted hover:text-fg'
+              }`}
+            >
+              Horario semanal
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('timeOff')}
+              className={`relative z-10 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors duration-300 motion-reduce:transition-none ${
+                activeSection === 'timeOff' ? 'text-accent' : 'text-muted hover:text-fg'
+              }`}
+            >
+              Ausencias y bloqueos
+            </button>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-border-soft bg-surface p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold text-fg-strong">Agenda guardada actualmente</p>
-                <p className="text-xs text-muted">
-                  Resumen de lo que está activo para este profesional antes de guardar cambios.
-                </p>
-              </div>
-              <span
-                className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                  hasSavedWorkingHours
-                    ? 'border-border-success bg-surface-success text-success'
-                    : 'border-border-warning bg-surface-warning-soft text-warning'
-                }`}
-              >
-                {hasSavedWorkingHours ? 'Agenda configurada' : 'Sin agenda guardada'}
-              </span>
-            </div>
-
-            {hasSavedWorkingHours ? (
-              <div className="grid gap-3 lg:grid-cols-2">
-                <div className="rounded-xl border border-border-soft bg-surface-soft p-3">
-                  <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-fg-label">
-                    <Clock3 className="h-3.5 w-3.5 text-fg-icon" />
-                    Horario laboral
+          <div
+            key={activeSection}
+            className="animate-[scheduleTabEnter_240ms_cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none"
+          >
+            {activeSection === 'weekly' ? (
+              <>
+                <div className="space-y-3 rounded-2xl border border-border-soft bg-surface p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-fg-strong">
+                        Agenda guardada actualmente
+                      </p>
+                      <p className="text-xs text-muted">
+                        Resumen de lo que está activo para este profesional antes de guardar
+                        cambios.
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                        hasSavedWorkingHours
+                          ? 'border-border-success bg-surface-success text-success'
+                          : 'border-border-warning bg-surface-warning-soft text-warning'
+                      }`}
+                    >
+                      {hasSavedWorkingHours ? 'Agenda configurada' : 'Sin agenda guardada'}
+                    </span>
                   </div>
-                  <div className="space-y-2">
-                    {savedWorkingByDay.map((entry) => (
-                      <div
-                        key={`saved-working-${entry.day_of_week}`}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-border-soft bg-surface px-2.5 py-2"
+
+                  {hasSavedWorkingHours ? (
+                    <div className="grid gap-3 lg:grid-cols-2">
+                      <div className="rounded-xl border border-border-soft bg-surface-soft p-3">
+                        <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-fg-label">
+                          <Clock3 className="h-3.5 w-3.5 text-fg-icon" />
+                          Horario laboral
+                        </div>
+                        <div className="space-y-2">
+                          {savedWorkingByDay.map((entry) => (
+                            <div
+                              key={`saved-working-${entry.day_of_week}`}
+                              className="flex items-center justify-between gap-3 rounded-lg border border-border-soft bg-surface px-2.5 py-2"
+                            >
+                              <span className="text-xs font-medium text-fg">{entry.day_label}</span>
+                              <span className="text-xs text-fg-secondary">
+                                {entry.ranges.join(' · ')}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-border-soft bg-surface-soft p-3">
+                        <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-fg-label">
+                          <Coffee className="h-3.5 w-3.5 text-fg-icon" />
+                          Descansos
+                        </div>
+                        {hasSavedBreaks ? (
+                          <div className="space-y-2">
+                            {savedBreaksByDay.map((entry) => (
+                              <div
+                                key={`saved-break-${entry.day_of_week}`}
+                                className="flex items-center justify-between gap-3 rounded-lg border border-border-soft bg-surface px-2.5 py-2"
+                              >
+                                <span className="text-xs font-medium text-fg">
+                                  {entry.day_label}
+                                </span>
+                                <span className="text-xs text-fg-secondary">
+                                  {entry.ranges.join(' · ')}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="rounded-lg border border-border-soft bg-surface px-3 py-2 text-xs text-muted">
+                            No hay descansos guardados.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-border-warning bg-surface-warning-soft px-3 py-2.5 text-xs text-warning">
+                      Este profesional aún no tiene horario guardado. Usa la sección de abajo para
+                      crear la agenda y pulsa Guardar horario.
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-3 rounded-2xl border border-border-soft bg-surface p-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-fg-strong">Horario laboral semanal</p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => addRow('working')}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-neutral"
                       >
-                        <span className="text-xs font-medium text-fg">{entry.day_label}</span>
-                        <span className="text-xs text-fg-secondary">
-                          {entry.ranges.join(' · ')}
-                        </span>
+                        <Plus className="h-3.5 w-3.5" />
+                        Agregar bloque
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border-soft bg-surface-soft px-3 py-2 text-xs text-muted">
+                    {hasSavedWorkingHours
+                      ? 'Edita los bloques y guarda para reemplazar la agenda actual.'
+                      : 'Plantilla inicial: define al menos un bloque y guarda para activar el horario.'}
+                  </div>
+
+                  <div className="grid gap-2 rounded-xl border border-border-soft bg-surface-soft p-2 sm:grid-cols-[1fr_1fr_auto]">
+                    <TimePickerSelect
+                      value={weekdayWorkingTemplate.start_time_local}
+                      onChange={(value) =>
+                        setWeekdayWorkingTemplate((prev) => ({
+                          ...prev,
+                          start_time_local: value,
+                        }))
+                      }
+                      triggerClassName="h-9 text-xs"
+                    />
+                    <TimePickerSelect
+                      value={weekdayWorkingTemplate.end_time_local}
+                      onChange={(value) =>
+                        setWeekdayWorkingTemplate((prev) => ({
+                          ...prev,
+                          end_time_local: value,
+                        }))
+                      }
+                      triggerClassName="h-9 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyWeekdayTemplate('working')}
+                      className="inline-flex items-center justify-center rounded-lg border border-border-warning bg-surface-warning-soft px-3 py-2 text-xs font-medium text-warning"
+                    >
+                      Aplicar L-V
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {workingRows.map((row) => (
+                      <div
+                        key={row.row_id}
+                        className="grid gap-2 rounded-xl border border-border-soft bg-surface-soft p-2 sm:grid-cols-[1fr_1fr_1fr_auto]"
+                      >
+                        <SelectField
+                          value={String(row.day_of_week)}
+                          onValueChange={(value) =>
+                            handleRowChange('working', row.row_id, 'day_of_week', value)
+                          }
+                          options={DAY_SELECT_OPTIONS}
+                          triggerClassName="h-9 text-xs"
+                        />
+                        <TimePickerSelect
+                          value={normalizeTime(row.start_time_local)}
+                          onChange={(value) =>
+                            handleRowChange('working', row.row_id, 'start_time_local', value)
+                          }
+                          triggerClassName="h-9 text-xs"
+                        />
+                        <TimePickerSelect
+                          value={normalizeTime(row.end_time_local)}
+                          onChange={(value) =>
+                            handleRowChange('working', row.row_id, 'end_time_local', value)
+                          }
+                          triggerClassName="h-9 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeRow('working', row.row_id)}
+                          className="inline-flex items-center justify-center rounded-lg border border-border-danger bg-surface-danger px-2 py-2 text-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-border-soft bg-surface-soft p-3">
-                  <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-fg-label">
-                    <Coffee className="h-3.5 w-3.5 text-fg-icon" />
-                    Descansos
+                <div className="space-y-3 rounded-2xl border border-border-soft bg-surface p-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-fg-strong">Descansos</p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => addRow('break')}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-neutral"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Agregar descanso
+                      </button>
+                    </div>
                   </div>
-                  {hasSavedBreaks ? (
+
+                  <div className="grid gap-2 rounded-xl border border-border-soft bg-surface-soft p-2 sm:grid-cols-[1fr_1fr_auto]">
+                    <TimePickerSelect
+                      value={weekdayBreakTemplate.start_time_local}
+                      onChange={(value) =>
+                        setWeekdayBreakTemplate((prev) => ({
+                          ...prev,
+                          start_time_local: value,
+                        }))
+                      }
+                      triggerClassName="h-9 text-xs"
+                    />
+                    <TimePickerSelect
+                      value={weekdayBreakTemplate.end_time_local}
+                      onChange={(value) =>
+                        setWeekdayBreakTemplate((prev) => ({
+                          ...prev,
+                          end_time_local: value,
+                        }))
+                      }
+                      triggerClassName="h-9 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyWeekdayTemplate('break')}
+                      className="inline-flex items-center justify-center rounded-lg border border-border-warning bg-surface-warning-soft px-3 py-2 text-xs font-medium text-warning"
+                    >
+                      Aplicar L-V
+                    </button>
+                  </div>
+
+                  {breakRows.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft px-3 py-3">
+                      <div className="inline-flex items-start gap-2">
+                        <CircleAlert className="mt-0.5 h-3.5 w-3.5 text-fg-icon" />
+                        <div>
+                          <p className="text-xs font-medium text-fg">Sin descansos en edicion</p>
+                          <p className="text-xs text-muted">
+                            Si el profesional no hace pausas, puedes dejarlo vacío. Si tiene
+                            descanso fijo, agrega al menos un bloque.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
                     <div className="space-y-2">
-                      {savedBreaksByDay.map((entry) => (
+                      {breakRows.map((row) => (
                         <div
-                          key={`saved-break-${entry.day_of_week}`}
-                          className="flex items-center justify-between gap-3 rounded-lg border border-border-soft bg-surface px-2.5 py-2"
+                          key={row.row_id}
+                          className="grid gap-2 rounded-xl border border-border-soft bg-surface-soft p-2 sm:grid-cols-[1fr_1fr_1fr_auto]"
                         >
-                          <span className="text-xs font-medium text-fg">{entry.day_label}</span>
-                          <span className="text-xs text-fg-secondary">
-                            {entry.ranges.join(' · ')}
-                          </span>
+                          <SelectField
+                            value={String(row.day_of_week)}
+                            onValueChange={(value) =>
+                              handleRowChange('break', row.row_id, 'day_of_week', value)
+                            }
+                            options={DAY_SELECT_OPTIONS}
+                            triggerClassName="h-9 text-xs"
+                          />
+                          <TimePickerSelect
+                            value={normalizeTime(row.start_time_local)}
+                            onChange={(value) =>
+                              handleRowChange('break', row.row_id, 'start_time_local', value)
+                            }
+                            triggerClassName="h-9 text-xs"
+                          />
+                          <TimePickerSelect
+                            value={normalizeTime(row.end_time_local)}
+                            onChange={(value) =>
+                              handleRowChange('break', row.row_id, 'end_time_local', value)
+                            }
+                            triggerClassName="h-9 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeRow('break', row.row_id)}
+                            className="inline-flex items-center justify-center rounded-lg border border-border-danger bg-surface-danger px-2 py-2 text-danger"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       ))}
                     </div>
-                  ) : (
-                    <div className="rounded-lg border border-border-soft bg-surface px-3 py-2 text-xs text-muted">
-                      No hay descansos guardados.
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3 rounded-2xl border border-border-soft bg-surface p-3">
+                <div className="flex items-center gap-2">
+                  <CalendarClock className="h-4 w-4 text-fg-icon" />
+                  <p className="text-sm font-semibold text-fg-strong">Bloqueos y ausencias</p>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <span className="text-xs text-fg-label">Inicio</span>
+                    <div className="grid gap-2 sm:grid-cols-[1.25fr_0.75fr]">
+                      <CalendarDatePicker
+                        value={startLocalParts.date}
+                        onChange={(date) => handleTimeOffDateChange('start_local', date)}
+                        placeholder="Selecciona fecha"
+                        buttonClassName="h-10 text-sm"
+                      />
+                      <TimePickerSelect
+                        value={startLocalParts.time}
+                        onChange={(time) => handleTimeOffTimeChange('start_local', time)}
+                      />
                     </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-xs text-fg-label">Fin</span>
+                    <div className="grid gap-2 sm:grid-cols-[1.25fr_0.75fr]">
+                      <CalendarDatePicker
+                        value={endLocalParts.date}
+                        onChange={(date) => handleTimeOffDateChange('end_local', date)}
+                        placeholder="Selecciona fecha"
+                        buttonClassName="h-10 text-sm"
+                      />
+                      <TimePickerSelect
+                        value={endLocalParts.time}
+                        onChange={(time) => handleTimeOffTimeChange('end_local', time)}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <label className="space-y-1.5">
+                  <span className="text-xs text-fg-label">Motivo</span>
+                  <input
+                    value={timeOffForm.reason}
+                    onChange={(event) =>
+                      setTimeOffForm((prev) => ({
+                        ...prev,
+                        reason: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-border bg-surface-soft px-3 py-2 text-sm text-fg"
+                    placeholder="Vacaciones, reunion, bloqueo manual..."
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCreateTimeOff()}
+                  disabled={isCreatingTimeOff}
+                  className="inline-flex items-center mt-4 gap-2 rounded-xl border border-border-strong bg-surface px-3 py-2 text-sm font-medium text-neutral disabled:opacity-60"
+                >
+                  {isCreatingTimeOff ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ScissorsLineDashed className="h-4 w-4" />
+                  )}
+                  Crear bloqueo
+                </button>
+
+                <div className="space-y-2">
+                  {scheduleSnapshot?.active_time_off?.length ? (
+                    scheduleSnapshot.active_time_off.map((timeOff) => (
+                      <div
+                        key={timeOff.id}
+                        className="flex flex-col gap-2 rounded-xl border border-border-soft bg-surface-soft p-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="text-xs text-fg-secondary">
+                          <p className="font-medium text-fg">
+                            {formatDateTime(timeOff.start_at_utc)} -{' '}
+                            {formatDateTime(timeOff.end_at_utc)}
+                          </p>
+                          <p>{timeOff.reason || 'Sin motivo'}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteTimeOff(timeOff.id)}
+                          disabled={deletingTimeOffId === timeOff.id}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-border-danger bg-surface-danger px-2.5 py-1.5 text-xs font-medium text-danger disabled:opacity-60"
+                        >
+                          {deletingTimeOffId === timeOff.id ? (
+                            <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          Eliminar
+                        </button>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-muted">
+                      No hay bloqueos activos para este profesional.
+                    </p>
                   )}
                 </div>
               </div>
-            ) : (
-              <div className="rounded-xl border border-border-warning bg-surface-warning-soft px-3 py-2.5 text-xs text-warning">
-                Este profesional aún no tiene horario guardado. Usa la sección de abajo para crear
-                la agenda y pulsa Guardar horario.
-              </div>
             )}
-          </div>
-
-          <div className="space-y-3 rounded-2xl border border-border-soft bg-surface p-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-fg-strong">Horario laboral semanal</p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => addRow('working')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-neutral"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Agregar bloque
-                </button>
-              </div>
-            </div>
-            <div className="rounded-lg border border-border-soft bg-surface-soft px-3 py-2 text-xs text-muted">
-              {hasSavedWorkingHours
-                ? 'Edita los bloques y guarda para reemplazar la agenda actual.'
-                : 'Plantilla inicial: define al menos un bloque y guarda para activar el horario.'}
-            </div>
-
-            <div className="grid gap-2 rounded-xl border border-border-soft bg-surface-soft p-2 sm:grid-cols-[1fr_1fr_auto]">
-              <TimePickerSelect
-                value={weekdayWorkingTemplate.start_time_local}
-                onChange={(value) =>
-                  setWeekdayWorkingTemplate((prev) => ({
-                    ...prev,
-                    start_time_local: value,
-                  }))
-                }
-                triggerClassName="h-9 text-xs"
-              />
-              <TimePickerSelect
-                value={weekdayWorkingTemplate.end_time_local}
-                onChange={(value) =>
-                  setWeekdayWorkingTemplate((prev) => ({
-                    ...prev,
-                    end_time_local: value,
-                  }))
-                }
-                triggerClassName="h-9 text-xs"
-              />
-              <button
-                type="button"
-                onClick={() => applyWeekdayTemplate('working')}
-                className="inline-flex items-center justify-center rounded-lg border border-border-warning bg-surface-warning-soft px-3 py-2 text-xs font-medium text-warning"
-              >
-                Aplicar L-V
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              {workingRows.map((row) => (
-                <div
-                  key={row.row_id}
-                  className="grid gap-2 rounded-xl border border-border-soft bg-surface-soft p-2 sm:grid-cols-[1fr_1fr_1fr_auto]"
-                >
-                  <SelectField
-                    value={String(row.day_of_week)}
-                    onValueChange={(value) =>
-                      handleRowChange('working', row.row_id, 'day_of_week', value)
-                    }
-                    options={DAY_SELECT_OPTIONS}
-                    triggerClassName="h-9 text-xs"
-                  />
-                  <TimePickerSelect
-                    value={normalizeTime(row.start_time_local)}
-                    onChange={(value) =>
-                      handleRowChange('working', row.row_id, 'start_time_local', value)
-                    }
-                    triggerClassName="h-9 text-xs"
-                  />
-                  <TimePickerSelect
-                    value={normalizeTime(row.end_time_local)}
-                    onChange={(value) =>
-                      handleRowChange('working', row.row_id, 'end_time_local', value)
-                    }
-                    triggerClassName="h-9 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeRow('working', row.row_id)}
-                    className="inline-flex items-center justify-center rounded-lg border border-border-danger bg-surface-danger px-2 py-2 text-danger"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-3 rounded-2xl border border-border-soft bg-surface p-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-fg-strong">Descansos</p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => addRow('break')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-neutral"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Agregar descanso
-                </button>
-              </div>
-            </div>
-
-            <div className="grid gap-2 rounded-xl border border-border-soft bg-surface-soft p-2 sm:grid-cols-[1fr_1fr_auto]">
-              <TimePickerSelect
-                value={weekdayBreakTemplate.start_time_local}
-                onChange={(value) =>
-                  setWeekdayBreakTemplate((prev) => ({
-                    ...prev,
-                    start_time_local: value,
-                  }))
-                }
-                triggerClassName="h-9 text-xs"
-              />
-              <TimePickerSelect
-                value={weekdayBreakTemplate.end_time_local}
-                onChange={(value) =>
-                  setWeekdayBreakTemplate((prev) => ({
-                    ...prev,
-                    end_time_local: value,
-                  }))
-                }
-                triggerClassName="h-9 text-xs"
-              />
-              <button
-                type="button"
-                onClick={() => applyWeekdayTemplate('break')}
-                className="inline-flex items-center justify-center rounded-lg border border-border-warning bg-surface-warning-soft px-3 py-2 text-xs font-medium text-warning"
-              >
-                Aplicar L-V
-              </button>
-            </div>
-
-            {breakRows.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft px-3 py-3">
-                <div className="inline-flex items-start gap-2">
-                  <CircleAlert className="mt-0.5 h-3.5 w-3.5 text-fg-icon" />
-                  <div>
-                    <p className="text-xs font-medium text-fg">Sin descansos en edicion</p>
-                    <p className="text-xs text-muted">
-                      Si el profesional no hace pausas, puedes dejarlo vacío. Si tiene descanso
-                      fijo, agrega al menos un bloque.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {breakRows.map((row) => (
-                  <div
-                    key={row.row_id}
-                    className="grid gap-2 rounded-xl border border-border-soft bg-surface-soft p-2 sm:grid-cols-[1fr_1fr_1fr_auto]"
-                  >
-                    <SelectField
-                      value={String(row.day_of_week)}
-                      onValueChange={(value) =>
-                        handleRowChange('break', row.row_id, 'day_of_week', value)
-                      }
-                      options={DAY_SELECT_OPTIONS}
-                      triggerClassName="h-9 text-xs"
-                    />
-                    <TimePickerSelect
-                      value={normalizeTime(row.start_time_local)}
-                      onChange={(value) =>
-                        handleRowChange('break', row.row_id, 'start_time_local', value)
-                      }
-                      triggerClassName="h-9 text-xs"
-                    />
-                    <TimePickerSelect
-                      value={normalizeTime(row.end_time_local)}
-                      onChange={(value) =>
-                        handleRowChange('break', row.row_id, 'end_time_local', value)
-                      }
-                      triggerClassName="h-9 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeRow('break', row.row_id)}
-                      className="inline-flex items-center justify-center rounded-lg border border-border-danger bg-surface-danger px-2 py-2 text-danger"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-3 rounded-2xl border border-border-soft bg-surface p-3">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-fg-icon" />
-              <p className="text-sm font-semibold text-fg-strong">Bloqueos y ausencias</p>
-            </div>
-
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="space-y-1.5">
-                <span className="text-xs text-fg-label">Inicio</span>
-                <div className="grid gap-2 sm:grid-cols-[1.25fr_0.75fr]">
-                  <CalendarDatePicker
-                    value={startLocalParts.date}
-                    onChange={(date) => handleTimeOffDateChange('start_local', date)}
-                    placeholder="Selecciona fecha"
-                    buttonClassName="h-10 text-sm"
-                  />
-                  <TimePickerSelect
-                    value={startLocalParts.time}
-                    onChange={(time) => handleTimeOffTimeChange('start_local', time)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="text-xs text-fg-label">Fin</span>
-                <div className="grid gap-2 sm:grid-cols-[1.25fr_0.75fr]">
-                  <CalendarDatePicker
-                    value={endLocalParts.date}
-                    onChange={(date) => handleTimeOffDateChange('end_local', date)}
-                    placeholder="Selecciona fecha"
-                    buttonClassName="h-10 text-sm"
-                  />
-                  <TimePickerSelect
-                    value={endLocalParts.time}
-                    onChange={(time) => handleTimeOffTimeChange('end_local', time)}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <label className="space-y-1.5">
-              <span className="text-xs text-fg-label">Motivo</span>
-              <input
-                value={timeOffForm.reason}
-                onChange={(event) =>
-                  setTimeOffForm((prev) => ({
-                    ...prev,
-                    reason: event.target.value,
-                  }))
-                }
-                className="w-full rounded-xl border border-border bg-surface-soft px-3 py-2 text-sm text-fg"
-                placeholder="Vacaciones, reunion, bloqueo manual..."
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={() => void handleCreateTimeOff()}
-              disabled={isCreatingTimeOff}
-              className="inline-flex items-center mt-4 gap-2 rounded-xl border border-border-strong bg-surface px-3 py-2 text-sm font-medium text-neutral disabled:opacity-60"
-            >
-              {isCreatingTimeOff ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
-              ) : (
-                <ScissorsLineDashed className="h-4 w-4" />
-              )}
-              Crear bloqueo
-            </button>
-
-            <div className="space-y-2">
-              {scheduleSnapshot?.active_time_off?.length ? (
-                scheduleSnapshot.active_time_off.map((timeOff) => (
-                  <div
-                    key={timeOff.id}
-                    className="flex flex-col gap-2 rounded-xl border border-border-soft bg-surface-soft p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="text-xs text-fg-secondary">
-                      <p className="font-medium text-fg">
-                        {formatDateTime(timeOff.start_at_utc)} -{' '}
-                        {formatDateTime(timeOff.end_at_utc)}
-                      </p>
-                      <p>{timeOff.reason || 'Sin motivo'}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteTimeOff(timeOff.id)}
-                      disabled={deletingTimeOffId === timeOff.id}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-border-danger bg-surface-danger px-2.5 py-1.5 text-xs font-medium text-danger disabled:opacity-60"
-                    >
-                      {deletingTimeOffId === timeOff.id ? (
-                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Trash2 className="h-3.5 w-3.5" />
-                      )}
-                      Eliminar
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-muted">No hay bloqueos activos para este profesional.</p>
-              )}
-            </div>
           </div>
 
           {errorMessage ? <p className="text-sm text-danger">{errorMessage}</p> : null}
           {successMessage ? <p className="text-sm text-success">{successMessage}</p> : null}
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => void handleSaveSchedule()}
-              disabled={isSavingSchedule}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-text shadow-theme-accent disabled:opacity-60"
-            >
-              {isSavingSchedule ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
-              ) : (
-                <Save className="h-4 w-4" />
-              )}
-              Guardar horario
-            </button>
-          </div>
+          {activeSection === 'weekly' ? (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => void handleSaveSchedule()}
+                disabled={isSavingSchedule}
+                className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-text shadow-theme-accent disabled:opacity-60"
+              >
+                {isSavingSchedule ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                Guardar horario
+              </button>
+            </div>
+          ) : null}
         </div>
       )}
+      <style jsx global>{`
+        @keyframes scheduleTabEnter {
+          from {
+            opacity: 0;
+            transform: translateY(8px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          [class*='scheduleTabEnter'] {
+            animation: none !important;
+          }
+        }
+      `}</style>
     </div>
   );
 }

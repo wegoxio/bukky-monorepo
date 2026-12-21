@@ -1,10 +1,11 @@
+import { CURRENCY_CODES } from './currency-catalog';
 import { BadRequestException } from '@nestjs/common';
 
 export type PricingModel = 'FLAT' | 'PER_PERSON';
 
 export function normalizeCurrency(value: string): string {
   const currency = value.trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) {
+  if (!/^[A-Z]{3}$/.test(currency) || !CURRENCY_CODES.has(currency)) {
     throw new BadRequestException('La moneda debe ser un código ISO de 3 letras.');
   }
   try {

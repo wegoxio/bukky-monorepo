@@ -10,6 +10,7 @@ import { EmployeeTimeOff } from '../src/bookings/entities/employee-time-off.enti
 import { BookingItem } from '../src/bookings/entities/booking-item.entity';
 import { BookingsService } from '../src/bookings/bookings.service';
 import { User } from '../src/users/entities/user.entity';
+import { Location } from '../src/locations/entities/location.entity';
 
 const describeDb = process.env.RUN_DB_INTEGRATION === 'true' ? describe : describe.skip;
 
@@ -19,6 +20,7 @@ describeDb('Booking capacity concurrency (PostgreSQL)', () => {
   let user: User;
   let serviceEntity: Service;
   let bookingsService: BookingsService;
+  const audit = { log: jest.fn() };
 
   beforeAll(async () => {
     if (!AppDataSource.isInitialized) await AppDataSource.initialize();
@@ -100,6 +102,35 @@ describeDb('Booking capacity concurrency (PostgreSQL)', () => {
     });
     serviceEntity = await serviceRepo.save(serviceEntity);
 
+    const locationRepo = AppDataSource.getRepository(Location);
+    const location = await locationRepo.save(
+      locationRepo.create({
+        tenant_id: tenant.id,
+        name: 'Principal',
+        slug: 'principal',
+        is_primary: true,
+        is_active: true,
+        is_public: true,
+        address_line: 'Test',
+        latitude: '0',
+        longitude: '0',
+        timezone: 'UTC',
+        business_hours: Array.from({ length: 7 }, (_, day_of_week) => ({
+          day_of_week,
+          is_open: true,
+          intervals: [{ start: '00:00', end: '23:59' }],
+        })),
+      }),
+    );
+    await AppDataSource.query(
+      'INSERT INTO employee_locations (employee_id,location_id,is_primary,is_active) VALUES ($1,$2,true,true)',
+      [employee.id, location.id],
+    );
+    await AppDataSource.query(
+      'INSERT INTO service_locations (service_id,location_id,is_active) VALUES ($1,$2,true)',
+      [serviceEntity.id, location.id],
+    );
+
     bookingsService = new BookingsService(
       AppDataSource.getRepository(Booking),
       AppDataSource.getRepository(EmployeeScheduleRule),
@@ -109,7 +140,7 @@ describeDb('Booking capacity concurrency (PostgreSQL)', () => {
       serviceRepo,
       tenantRepo,
       AppDataSource,
-      { log: jest.fn() } as never,
+      audit as never,
       { sendBookingLifecycleNotifications: jest.fn() } as never,
     );
   });
@@ -135,6 +166,24 @@ describeDb('Booking capacity concurrency (PostgreSQL)', () => {
       await AppDataSource.getRepository(Tenant).delete(tenant.id);
     }
     if (AppDataSource.isInitialized) await AppDataSource.destroy();
+  });
+
+  it('rolls back the booking when its audit cannot be persisted', async () => {
+    audit.log.mockRejectedValueOnce(new Error('Simulated audit failure'));
+    await expect(
+      bookingsService.createManualBooking(
+        {
+          employee_id: employee.id,
+          service_ids: [serviceEntity.id],
+          start_at_utc: '2030-06-22T10:00:00.000Z',
+          party_size: 1,
+          customer_name: 'Rollback fixture',
+          allow_overlap: true,
+        },
+        { sub: user.id, role: 'TENANT_ADMIN', tenant_id: tenant.id },
+      ),
+    ).rejects.toThrow('Simulated audit failure');
+    expect(await AppDataSource.getRepository(Booking).countBy({ tenant_id: tenant.id })).toBe(0);
   });
 
   it('allows exactly one of two concurrent requests for the last seats', async () => {

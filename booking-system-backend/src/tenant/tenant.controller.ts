@@ -1,3 +1,5 @@
+import { OperatingModelService } from './operating-model.service';
+import { ChangeOperatingModelDto } from './dto/change-operating-model.dto';
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -20,7 +22,26 @@ type CurrentJwtUser = {
 @Controller('tenant')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class TenantController {
-  constructor(private readonly tenantService: TenantService) {}
+  constructor(
+    private readonly tenantService: TenantService,
+    private readonly operatingModel: OperatingModelService,
+  ) {}
+
+  @Get(':id/operating-model')
+  @Roles('SUPER_ADMIN', 'TENANT_ADMIN')
+  operatingOptions(@Param('id') id: string, @CurrentUser() actor: CurrentJwtUser) {
+    return this.operatingModel.options(id, actor);
+  }
+
+  @Patch(':id/operating-model')
+  @Roles('SUPER_ADMIN', 'TENANT_ADMIN')
+  changeOperatingModel(
+    @Param('id') id: string,
+    @Body() dto: ChangeOperatingModelDto,
+    @CurrentUser() actor: CurrentJwtUser,
+  ) {
+    return this.operatingModel.change(id, dto, actor);
+  }
 
   @Get('me')
   @Roles('TENANT_ADMIN')
@@ -38,6 +59,12 @@ export class TenantController {
   @Get()
   findAll(@Query() query: PaginationQueryDto) {
     return this.tenantService.findAll(query);
+  }
+
+  @Roles('SUPER_ADMIN')
+  @Get(':id/overview')
+  findBusinessOverview(@Param('id') id: string) {
+    return this.tenantService.findBusinessOverview(id);
   }
 
   @Roles('SUPER_ADMIN')

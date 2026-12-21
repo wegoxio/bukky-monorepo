@@ -21,6 +21,7 @@ import type { Request } from 'express';
 import { ReschedulePublicBookingDto } from './dto/reschedule-public-booking.dto';
 import { PublicBookingManagementAvailabilityQueryDto } from './dto/public-booking-management-availability-query.dto';
 import { ApiHeader, ApiTags } from '@nestjs/swagger';
+import { UpdatePublicBookingDetailsDto } from './dto/update-public-booking-details.dto';
 
 @ApiTags('Public bookings')
 @Controller('public/tenants/:tenantSlug/bookings')
@@ -33,8 +34,13 @@ export class BookingsPublicController {
   ) {}
 
   @Get('services')
-  listServices(@Param('tenantSlug') tenantSlug: string) {
-    return this.bookingsService.listPublicServicesByTenantSlug(tenantSlug);
+  listServices(@Param('tenantSlug') tenantSlug: string, @Query('location_id') locationId?: string) {
+    return this.bookingsService.listPublicServicesByTenantSlug(tenantSlug, locationId);
+  }
+
+  @Get('locations')
+  listLocations(@Param('tenantSlug') tenantSlug: string) {
+    return this.bookingsService.listPublicLocationsByTenantSlug(tenantSlug);
   }
 
   @Get('eligible-employees')
@@ -143,6 +149,31 @@ export class PublicBookingManagementController {
     const bookingPayload = { ...dto };
     delete bookingPayload.captcha_token;
 
-    return this.bookingsService.reschedulePublicBookingByManagementToken(token, bookingPayload);
+    return this.bookingsService.reschedulePublicBookingByManagementToken(
+      token,
+      bookingPayload,
+      normalizedIdempotencyKey,
+    );
+  }
+
+  @Patch('details')
+  @Throttle({ default: { limit: 8, ttl: 60_000 } })
+  async updateDetails(
+    @Param('token') token: string,
+    @Body() dto: UpdatePublicBookingDetailsDto,
+    @Req() req: Request,
+  ) {
+    await this.turnstileService.verifyOrThrow({
+      token: dto.captcha_token,
+      ip: req.ip ?? null,
+      expectedAction: this.configService.get<string>(
+        'TURNSTILE_BOOKING_MANAGE_ACTION',
+        'booking_manage',
+      ),
+    });
+
+    const payload = { ...dto };
+    delete payload.captcha_token;
+    return this.bookingsService.updatePublicBookingDetailsByManagementToken(token, payload);
   }
 }

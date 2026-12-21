@@ -1,7 +1,7 @@
-import { Camera, Mail, Phone, ShieldCheck, Upload, X } from 'lucide-react';
+import { Camera, Upload, X } from 'lucide-react';
 import { Avatar as EmployeeAvatar } from '@/modules/employees/components/components/Avatar';
-import { getPhoneDisplay } from '@/modules/phone/utils/phone';
 import PhoneField from '@/modules/ui/PhoneField';
+import { useProductAccess } from '@/context/ProductAccessContext';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 
 type EmployeeEditModalContentProps = {
@@ -36,6 +36,8 @@ export default function EmployeeEditModalContent({
   onAvatarFileChange,
   onIsActiveChange,
 }: EmployeeEditModalContentProps): React.ReactNode {
+  const { tenant } = useProductAccess();
+  const individual = tenant?.operating_model === 'SOLO_PROVIDER';
   const [localAvatarPreviewUrl, setLocalAvatarPreviewUrl] = useState<string | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -44,66 +46,99 @@ export default function EmployeeEditModalContent({
       setLocalAvatarPreviewUrl(null);
       return;
     }
-
     const objectUrl = URL.createObjectURL(form.avatar_file);
     setLocalAvatarPreviewUrl(objectUrl);
-
     return () => URL.revokeObjectURL(objectUrl);
   }, [form.avatar_file]);
 
-  const phoneDisplay =
-    getPhoneDisplay({
-      display: form.phone_legacy,
-      countryIso2: form.phone_country_iso2,
-      nationalNumber: form.phone_national_number,
-    }) ?? '';
-  const selectedAvatarName = form.avatar_file?.name?.trim() || '';
-
   const handleAvatarInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const nextFile = event.target.files?.[0];
-    if (!nextFile) return;
-    onAvatarFileChange(nextFile);
+    const file = event.target.files?.[0];
+    if (file) onAvatarFileChange(file);
   };
 
-  const handleClearAvatarFile = () => {
+  const clearAvatar = () => {
     onAvatarFileChange(null);
-    if (avatarInputRef.current) {
-      avatarInputRef.current.value = '';
-    }
+    if (avatarInputRef.current) avatarInputRef.current.value = '';
   };
 
   return (
-    <div className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[1.05fr_0.95fr]">
-      <div className="space-y-4">
-        <div className="space-y-1.5">
-          <label htmlFor="employee-name" className="text-sm font-medium text-fg-label">
-            Nombre
+    <div className="space-y-5">
+      <section className="flex flex-col gap-4 rounded-[24px] border border-border bg-surface-soft p-4 sm:flex-row sm:items-center">
+        <EmployeeAvatar
+          name={form.name || 'Nuevo empleado'}
+          imageUrl={localAvatarPreviewUrl ?? form.avatar_url}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-fg-strong">
+            {form.name.trim() || 'Nuevo miembro del equipo'}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            La fotografía es opcional; si no agregas una, usaremos sus iniciales.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-strong bg-surface px-3 py-2.5 text-xs font-semibold text-fg transition hover:border-accent hover:text-accent">
+            <Upload className="h-4 w-4" />
+            {form.avatar_file ? 'Cambiar foto' : 'Subir foto'}
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleAvatarInputChange}
+              className="hidden"
+            />
           </label>
-          <input
-            id="employee-name"
-            value={form.name}
-            onChange={(event) => onNameChange(event.target.value)}
-            className="w-full rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
-            placeholder="Ej: Ana López"
-            required
-            maxLength={120}
-          />
+          {form.avatar_file ? (
+            <button
+              type="button"
+              onClick={clearAvatar}
+              aria-label="Quitar foto seleccionada"
+              className="grid h-10 w-10 place-items-center rounded-xl border border-border-strong bg-surface text-muted transition hover:text-danger"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="rounded-[24px] border border-border bg-surface-panel p-5">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent-soft text-accent">
+            <Camera className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 className="font-semibold text-fg-strong">Información del profesional</h3>
+            <p className="text-xs text-muted">Datos básicos para identificarlo y contactarlo.</p>
+          </div>
         </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="employee-email" className="text-sm font-medium text-fg-label">
-            Email
+        <div className="grid gap-4 md:grid-cols-2">
+          <label htmlFor="employee-name" className="space-y-1.5 text-sm font-medium text-fg-label">
+            <span>Nombre completo</span>
+            <input
+              id="employee-name"
+              value={form.name}
+              onChange={(event) => onNameChange(event.target.value)}
+              className="h-12 w-full rounded-2xl border border-border bg-surface px-4 text-sm outline-none transition focus:border-accent"
+              placeholder="Ej: Ana López"
+              required
+              maxLength={120}
+            />
           </label>
-          <input
-            id="employee-email"
-            type="email"
-            value={form.email}
-            onChange={(event) => onEmailChange(event.target.value)}
-            className="w-full rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
-            placeholder="empleado@empresa.com"
-            required
-            maxLength={255}
-          />
+
+          <label htmlFor="employee-email" className="space-y-1.5 text-sm font-medium text-fg-label">
+            <span>Correo electrónico para avisos de citas</span>
+            <input
+              id="employee-email"
+              type="email"
+              value={form.email}
+              onChange={(event) => onEmailChange(event.target.value)}
+              className="h-12 w-full rounded-2xl border border-border bg-surface px-4 text-sm outline-none transition focus:border-accent"
+              placeholder="empleado@empresa.com"
+              required
+              maxLength={255}
+            />
+          </label>
         </div>
 
         <PhoneField
@@ -114,112 +149,35 @@ export default function EmployeeEditModalContent({
           onCountryChange={onPhoneCountryChange}
           onNationalNumberChange={onPhoneNationalNumberChange}
           onClear={onClearPhone}
-          helperText="Selecciona un país y escribe el número sin el prefijo internacional."
+          helperText="Opcional. Selecciona el país e ingresa el número sin repetir el prefijo."
           legacyValue={form.phone_legacy}
+          wrapperClassName="mt-4"
           selectTriggerClassName="border-border bg-surface"
-          inputClassName="border-border bg-surface"
+          inputClassName="border-border bg-surface outline-none focus:border-accent"
         />
+      </section>
 
-        <label className="space-y-1.5">
-          <span className="inline-flex items-center gap-2 text-sm font-medium text-fg-label">
-            <Camera className="h-4 w-4 text-fg-icon" />
-            Foto del perfil
+      {isEditing ? (
+        <label
+          className={`flex cursor-pointer items-center justify-between gap-4 rounded-2xl border p-4 transition ${
+            form.is_active ? 'border-accent bg-accent-soft' : 'border-border bg-surface'
+          }`}
+        >
+          <span>
+            <strong className="block text-sm text-fg-strong">Profesional activo</strong>
+            <span className="mt-1 block text-xs text-muted">
+              Puede recibir asignaciones y aparecer en la agenda del negocio.
+            </span>
           </span>
-          <div className="rounded-2xl border border-border bg-surface p-3">
-            <div className="flex items-center justify-between gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-strong bg-surface-soft px-3 py-2 text-xs font-medium text-neutral transition-colors hover:bg-secondary-hover">
-                <Upload className="h-3.5 w-3.5" />
-                {selectedAvatarName ? 'Cambiar imagen' : 'Seleccionar imagen'}
-                <input
-                  ref={avatarInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={handleAvatarInputChange}
-                  className="hidden"
-                />
-              </label>
-
-              {selectedAvatarName ? (
-                <button
-                  type="button"
-                  onClick={handleClearAvatarFile}
-                  className="inline-flex items-center gap-1 rounded-xl border border-border-strong bg-surface-soft px-2.5 py-2 text-xs font-medium text-neutral transition-colors hover:bg-secondary-hover"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  Quitar
-                </button>
-              ) : null}
-            </div>
-
-            <p className="mt-2 truncate text-xs text-muted">
-              {selectedAvatarName || 'No hay archivo seleccionado.'}
-            </p>
-          </div>
-          <p className="text-xs text-muted">
-            PNG, JPG o WEBP. Máximo 2 MB. Si no subes imagen se usará el avatar con iniciales.
-          </p>
-        </label>
-
-        {isEditing ? (
-          <label className="flex items-center gap-2 rounded-2xl border border-border-soft bg-surface px-4 py-3 text-sm text-fg-label">
-            <input
-              type="checkbox"
-              checked={form.is_active}
-              onChange={(event) => onIsActiveChange(event.target.checked)}
-            />
-            Empleado activo
-          </label>
-        ) : null}
-      </div>
-
-      <div className="space-y-4 rounded-[28px] border border-border bg-inverse-80 p-5">
-        <div className="flex items-center gap-3">
-          <EmployeeAvatar
-            name={form.name || 'Nuevo empleado'}
-            imageUrl={localAvatarPreviewUrl ?? form.avatar_url}
+          <input
+            type="checkbox"
+            checked={form.is_active}
+            disabled={individual}
+            onChange={(event) => onIsActiveChange(event.target.checked)}
+            className="h-5 w-5 accent-[var(--accent)]"
           />
-          <div>
-            <p className="font-semibold text-fg-strong">{form.name.trim() || 'Nuevo empleado'}</p>
-            <p className="text-sm text-muted">{form.email.trim() || 'correo@empresa.com'}</p>
-          </div>
-        </div>
-
-        <div className="grid gap-3">
-          <div className="rounded-2xl border border-border-soft bg-surface-panel-strong p-4">
-            <div className="inline-flex items-center gap-2 text-sm font-medium text-fg">
-              <Mail className="h-4 w-4 text-fg-icon" />
-              Contacto principal
-            </div>
-            <p className="mt-2 text-sm text-muted">
-              Usa un email real para notificaciones y asignaciones operativas.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-border-soft bg-surface-panel-strong p-4">
-            <div className="inline-flex items-center gap-2 text-sm font-medium text-fg">
-              <Phone className="h-4 w-4 text-fg-icon" />
-              Teléfono de soporte
-            </div>
-            <p className="mt-2 text-sm text-muted">
-              {phoneDisplay || 'Aún no se ha definido un teléfono para este perfil.'}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-border-soft bg-surface-panel-strong p-4">
-            <div className="inline-flex items-center gap-2 text-sm font-medium text-fg">
-              <ShieldCheck className="h-4 w-4 text-fg-icon" />
-              Estado del perfil
-            </div>
-            <p className="mt-2 text-sm text-muted">
-              {isEditing
-                ? form.is_active
-                  ? 'Este empleado aparecerá disponible para asignaciones.'
-                  : 'Este empleado quedará oculto de los flujos activos.'
-                : 'El nuevo empleado se creará como activo por defecto.'}
-            </p>
-          </div>
-        </div>
-      </div>
+        </label>
+      ) : null}
     </div>
   );
 }

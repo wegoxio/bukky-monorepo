@@ -8,7 +8,15 @@
 **/.next
 **/.turbo
 **/.pnpm-store
+**/.local
 **/npm-debug.log
 **/pnpm-debug.log
+.tmp-e2e-results
+**/test-results
+**/playwright-report
 performance
 docs
+
+**/.next-ui-review
+**/.playwright-cli
+CODEX_ASTRA_CONTEXT.md

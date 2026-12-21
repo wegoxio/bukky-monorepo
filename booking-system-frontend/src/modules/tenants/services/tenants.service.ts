@@ -4,6 +4,7 @@ import type {
   Tenant,
   TenantPage,
   UpdateTenantPayload,
+  TenantBusinessOverview,
 } from '@/types/tenant.types';
 
 export const tenantsService = {
@@ -40,6 +41,13 @@ export const tenantsService = {
       method: 'PATCH',
       token,
       body: JSON.stringify(payload),
+    });
+  },
+
+  getBusinessOverview: async (id: string, token: string): Promise<TenantBusinessOverview> => {
+    return apiFetch<TenantBusinessOverview>(`/tenant/${encodeURIComponent(id)}/overview`, {
+      method: 'GET',
+      token,
     });
   },
 

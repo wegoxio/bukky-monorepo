@@ -11,6 +11,7 @@ function toQueryString(query?: ReportsOverviewQuery): string {
   if (query.timezone) params.set('timezone', query.timezone);
   if (query.group_by) params.set('group_by', query.group_by);
   if (query.tenant_id) params.set('tenant_id', query.tenant_id);
+  if (query.location_id) params.set('location_id', query.location_id);
   if (query.employee_id) params.set('employee_id', query.employee_id);
   if (query.service_id) params.set('service_id', query.service_id);
   if (query.source) params.set('source', query.source);

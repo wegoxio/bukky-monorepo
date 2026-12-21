@@ -17,6 +17,7 @@ import { CaptchaModule } from '../captcha/captcha.module';
 import { UserAccessToken } from './entities/user-access-token.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AccountAccessService } from './account-access.service';
+import { BillingModule } from '../billing/billing.module';
 
 type JwtExpiresIn = NonNullable<JwtSignOptions['expiresIn']>;
 
@@ -42,6 +43,7 @@ function toJwtExpiresIn(value: string | undefined, fallback: JwtExpiresIn): JwtE
     AuditModule,
     CaptchaModule,
     NotificationsModule,
+    BillingModule,
     PassportModule,
     JwtModule.registerAsync({
       inject: [ConfigService],

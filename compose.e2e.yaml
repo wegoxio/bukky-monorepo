@@ -1,0 +1,155 @@
+name: bukky-e2e
+
+x-backend-environment: &backend-environment
+  NODE_ENV: test
+  APP_ROLE: api
+  PORT: 8080
+  TRUST_PROXY_HOPS: 1
+  APP_PUBLIC_URL: http://gateway-e2e:8080
+  CORS_ORIGINS: http://gateway-e2e:8080
+  DB_HOST: postgres-e2e
+  DB_PORT: 5432
+  DB_USER: bukky_e2e
+  DB_PASSWORD: bukky_e2e_only
+  DB_NAME: bukky_e2e
+  DB_SSL: 'false'
+  DB_POOL_MAX: 5
+  JWT_SECRET: e2e-access-secret-never-use-in-production
+  JWT_REFRESH_SECRET: e2e-refresh-secret-never-use-in-production
+  AUTH_REFRESH_COOKIE_SECURE: 'false'
+  AUTH_REFRESH_COOKIE_SAME_SITE: lax
+  TURNSTILE_ENABLED: 'false'
+  MAIL_ENABLED: 'false'
+  REMINDERS_ENABLED: 'false'
+  REMINDERS_SCHEDULER_ENABLED: 'false'
+  BILLING_SCHEDULER_ENABLED: 'false'
+  PERFORMANCE_LOG_ENABLED: 'false'
+  E2E_DATABASE_CONFIRMATION: bukky-e2e
+  E2E_ADMIN_EMAIL: admin@bukky.test
+  E2E_TENANT_EMAIL: owner@bukky.test
+  E2E_TENANT_SLUG: e2e-salon
+  E2E_PASSWORD: BukkyE2E123!
+
+services:
+  postgres-e2e:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bukky_e2e
+      POSTGRES_USER: bukky_e2e
+      POSTGRES_PASSWORD: bukky_e2e_only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U bukky_e2e -d bukky_e2e]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [e2e]
+
+  migrate-e2e:
+    image: bukky-e2e-backend-operations
+    build:
+      context: .
+      dockerfile: booking-system-backend/Dockerfile
+      target: operations
+    environment: *backend-environment
+    depends_on:
+      postgres-e2e:
+        condition: service_healthy
+    networks: [e2e]
+
+  seed-e2e:
+    image: bukky-e2e-backend-operations
+    build:
+      context: .
+      dockerfile: booking-system-backend/Dockerfile
+      target: operations
+    command: [pnpm, run, seed:e2e]
+    environment: *backend-environment
+    depends_on:
+      migrate-e2e:
+        condition: service_completed_successfully
+    networks: [e2e]
+
+  backend-e2e:
+    build:
+      context: .
+      dockerfile: booking-system-backend/Dockerfile
+      target: production
+    environment: *backend-environment
+    depends_on:
+      seed-e2e:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:8080/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [e2e]
+
+  frontend-e2e:
+    build:
+      context: .
+      dockerfile: booking-system-frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: /api
+        NEXT_PUBLIC_APP_DOMAIN: http://gateway-e2e:8080
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ''
+    depends_on:
+      backend-e2e:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:8080').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [e2e]
+
+  gateway-e2e:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./ops/e2e/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      frontend-e2e:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:8080]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [e2e]
+
+  playwright-e2e:
+    build:
+      context: .
+      dockerfile: booking-system-frontend/Dockerfile.e2e
+    environment:
+      CI: 'true'
+      E2E_BASE_URL: http://gateway-e2e:8080
+      E2E_ALLOW_WRITES: 'true'
+      E2E_ADMIN_EMAIL: admin@bukky.test
+      E2E_ADMIN_PASSWORD: BukkyE2E123!
+      E2E_TENANT_EMAIL: owner@bukky.test
+      E2E_TENANT_PASSWORD: BukkyE2E123!
+      E2E_TENANT_SLUG: e2e-salon
+      E2E_BILLING_TENANT_ID: 00000000-0000-4000-8000-000000000101
+    depends_on:
+      gateway-e2e:
+        condition: service_healthy
+    networks: [e2e]
+
+networks:
+  e2e:
+    internal: true

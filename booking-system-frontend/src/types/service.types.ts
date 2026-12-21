@@ -1,6 +1,10 @@
+import type { PaymentPrice, PaymentRate, PaymentSnapshot } from './payment.types';
 import type { Employee } from './employee.types';
 
 export type Service = {
+  payment_prices?: PaymentPrice[] | null;
+  payment_rates?: PaymentRate[] | null;
+  payment_choices?: PaymentSnapshot[];
   id: string;
   created_at: string;
   updated_at: string;
@@ -8,6 +12,8 @@ export type Service = {
   name: string;
   description: string | null;
   instructions: string | null;
+  image_url?: string | null;
+  icon_name?: string | null;
   duration_minutes: number;
   buffer_before_minutes: number;
   buffer_after_minutes: number;
@@ -26,12 +32,18 @@ export type Service = {
   min_notice_minutes: number;
   booking_window_days: number;
   employees: Employee[];
+  location_ids: string[];
 };
 
 export type CreateServicePayload = {
+  payment_prices?: PaymentPrice[] | null;
+  payment_rates?: PaymentRate[] | null;
+  payment_choices?: PaymentSnapshot[];
   name: string;
   description?: string;
   instructions?: string;
+  image_url?: string;
+  icon_name?: string;
   duration_minutes: number;
   buffer_before_minutes?: number;
   buffer_after_minutes?: number;
@@ -50,6 +62,7 @@ export type CreateServicePayload = {
   min_notice_minutes?: number;
   booking_window_days?: number;
   employee_ids: string[];
+  location_ids: string[];
 };
 
 export type UpdateServicePayload = Partial<CreateServicePayload>;
@@ -59,9 +72,14 @@ export type ToggleServiceStatusPayload = {
 };
 
 export type ServiceFormState = {
+  payment_prices?: PaymentPrice[] | null;
+  payment_rates?: PaymentRate[] | null;
+  payment_choices?: PaymentSnapshot[];
   name: string;
   description: string;
   instructions: string;
+  image_url: string;
+  icon_name: string;
   duration_minutes: number;
   capacity: number;
   min_capacity: number;
@@ -73,6 +91,7 @@ export type ServiceFormState = {
   price: number;
   currency: string;
   employee_ids: string[];
+  location_ids: string[];
   is_active: boolean;
   requires_confirmation: boolean;
 };

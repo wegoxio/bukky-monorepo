@@ -10,6 +10,6 @@ import { PostgresAdvisoryLockService } from './postgres-advisory-lock.service';
 @Module({
   imports: [TypeOrmModule.forFeature([BookingReminder, Booking]), NotificationsModule],
   providers: [RemindersService, RemindersScheduler, PostgresAdvisoryLockService],
-  exports: [RemindersService],
+  exports: [RemindersService, PostgresAdvisoryLockService],
 })
 export class RemindersModule {}

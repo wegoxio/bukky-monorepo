@@ -19,13 +19,17 @@ import {
 import { normalizeSlug } from '@/utils/format';
 import { wait } from '@/utils/delay';
 import TableSkeleton from '@/modules/ui/TableSkeleton';
-import SectionHeader from '@/modules/ui/SectionHeader';
 import TableHeader from '@/modules/ui/TableHeader';
+import EmptyState from '@/modules/ui/EmptyState';
 import { validateTenantCreateForm } from '@/utils/validation';
 import { toast } from 'react-hot-toast';
+import { useRouter } from 'next/navigation';
+import { billingService } from '@/modules/billing/services/billing.service';
+import type { BillingPlan } from '@/types/billing.types';
 
 export default function TenantsManagement() {
   const { token } = useAuth();
+  const router = useRouter();
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -40,9 +44,19 @@ export default function TenantsManagement() {
   const [searchQuery, setSearchQuery] = useState('');
   const [tenantToDeactivate, setTenantToDeactivate] = useState<Tenant | null>(null);
   const [isDeactivating, setIsDeactivating] = useState(false);
+  const [plans, setPlans] = useState<BillingPlan[]>([]);
 
   const activeTenantsCount = useMemo(
     () => tenants.filter((tenant) => tenant.is_active).length,
+    [tenants],
+  );
+  const aggregateBookings = useMemo(
+    () => tenants.reduce((total, tenant) => total + (tenant.operational_summary?.bookings ?? 0), 0),
+    [tenants],
+  );
+  const aggregateCustomers = useMemo(
+    () =>
+      tenants.reduce((total, tenant) => total + (tenant.operational_summary?.customers ?? 0), 0),
     [tenants],
   );
 
@@ -63,9 +77,13 @@ export default function TenantsManagement() {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      const data = await tenantsService.findAll(token);
+      const [data, availablePlans] = await Promise.all([
+        tenantsService.findAll(token),
+        billingService.listPlans(token),
+      ]);
       await wait(600);
       setTenants(data);
+      setPlans(availablePlans.filter((plan) => plan.is_active));
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'No se pudieron cargar los negocios.';
@@ -96,15 +114,21 @@ export default function TenantsManagement() {
 
   const openCreateModal = () => {
     resetForm();
+    const trial = plans.find((plan) => plan.code === 'TRIAL_90');
+    setForm({ ...emptyForm, initial_plan_id: trial?.id ?? null });
     setIsModalOpen(true);
   };
 
   const openEditModal = (tenant: Tenant) => {
     setEditingId(tenant.id);
     setForm({
+      operating_model: tenant.operating_model,
       name: tenant.name,
       slug: tenant.slug,
       is_active: tenant.is_active,
+      initial_plan_id: null,
+      initial_plan_interval: 'MONTH',
+      initial_plan_reason: '',
     });
     setFormError('');
     setIsModalOpen(true);
@@ -161,7 +185,26 @@ export default function TenantsManagement() {
       return;
     }
 
-    if (!editingId && inviteAdminEnabled) {
+    const selectedInitialPlan = plans.find((plan) => plan.id === form.initial_plan_id);
+    if (!editingId && selectedInitialPlan?.code !== 'TRIAL_90') {
+      if (selectedInitialPlan && form.initial_plan_reason.trim().length < 3) {
+        const planError = 'Indica el motivo de la asignación administrativa del plan.';
+        setFormError(planError);
+        toast.error(planError);
+        return;
+      }
+      if (
+        selectedInitialPlan &&
+        !selectedInitialPlan.prices.some((price) => price.interval === form.initial_plan_interval)
+      ) {
+        const planError = 'El plan no tiene un precio disponible para esa periodicidad.';
+        setFormError(planError);
+        toast.error(planError);
+        return;
+      }
+    }
+
+    if (!editingId && (inviteAdminEnabled || form.operating_model === 'SOLO_PROVIDER')) {
       const normalizedInviteName = inviteAdminName.trim();
       const normalizedInviteEmail = inviteAdminEmail.trim();
 
@@ -182,9 +225,24 @@ export default function TenantsManagement() {
     }
 
     const normalizedSlug = normalizeSlug(form.slug);
+    if (!editingId && form.operating_model === 'SOLO_PROVIDER' && !form.initial_plan_id) {
+      setFormError('Selecciona un plan o trial para crear el propietario y su perfil profesional.');
+      return;
+    }
     const createPayload: CreateTenantPayload = {
+      operating_model: form.operating_model,
+      ...(form.operating_model === 'SOLO_PROVIDER'
+        ? { owner_name: inviteAdminName.trim(), owner_email: inviteAdminEmail.trim() }
+        : {}),
       name: form.name.trim(),
       slug: normalizedSlug,
+      initial_plan_id: form.initial_plan_id,
+      ...(form.initial_plan_id
+        ? {
+            initial_plan_interval: form.initial_plan_interval,
+            initial_plan_reason: form.initial_plan_reason.trim(),
+          }
+        : {}),
     };
 
     setIsSaving(true);
@@ -193,7 +251,8 @@ export default function TenantsManagement() {
     try {
       if (editingId) {
         const updatePayload: UpdateTenantPayload = {
-          ...createPayload,
+          name: createPayload.name,
+          slug: createPayload.slug,
           is_active: form.is_active,
         };
         await tenantsService.update(editingId, updatePayload, token);
@@ -202,7 +261,13 @@ export default function TenantsManagement() {
         const createdTenant = await tenantsService.create(createPayload, token);
         toast.success('Negocio creado correctamente.');
 
-        if (inviteAdminEnabled) {
+        if (createdTenant.invitation_status === 'FAILED')
+          toast.error(
+            'El negocio y su propietario se crearon. Reenvía la invitación desde Administradores.',
+          );
+        if (createdTenant.invitation_status === 'SENT')
+          toast.success('Invitación del propietario enviada.');
+        if (inviteAdminEnabled && form.operating_model !== 'SOLO_PROVIDER') {
           try {
             await tenantAdminsService.create(
               {
@@ -240,32 +305,57 @@ export default function TenantsManagement() {
       value: tenants.length,
     },
     {
-      label: 'Negocios activos',
+      label: 'Negocios habilitados',
       value: activeTenantsCount,
     },
+    {
+      label: 'Altas pendientes',
+      value: tenants.filter((t) => t.is_active && t.setup_required && !t.setup_completed_at).length,
+    },
+    { label: 'Citas registradas', value: aggregateBookings },
+    { label: 'Clientes identificados', value: aggregateCustomers },
   ];
 
   return (
-    <section data-tour="tenants-page" className="space-y-4">
-      <div data-tour="tenants-summary">
-        <SectionHeader
-          headerTitle="Negocios"
-          headerDescription="Administra organizaciones, identificadores y estado general de cada negocio."
-          stats={viewStats}
-        />
-      </div>
+    <section data-tour="tenants-page" className="space-y-6 p-2 sm:p-4">
+      <header data-tour="tenants-summary">
+        <div className="mb-6 flex items-start gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent/10 text-accent">
+            <Building2 aria-hidden="true" className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight text-fg-strong">Negocios</h1>
+            <p className="mt-2 max-w-2xl text-sm text-muted">
+              Tus negocios, su configuración y su actividad en un solo lugar.
+            </p>
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-3 xl:grid-cols-5">
+          {viewStats.map((stat) => (
+            <div
+              key={stat.label}
+              className="bg-surface px-5 py-4 last:col-span-2 xl:last:col-span-1"
+            >
+              <dt className="text-xs font-medium text-muted">{stat.label}</dt>
+              <dd className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-fg-strong">
+                {isLoading ? '—' : stat.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </header>
 
       {isLoading ? (
         <TableSkeleton />
       ) : (
         <div
           data-tour="tenants-list-panel"
-          className="rounded-[28px] border border-card-border bg-surface-panel p-5 shadow-theme-card"
+          className="rounded-2xl border border-border bg-surface p-4 sm:p-6"
         >
           <div data-tour="tenants-controls">
             <TableHeader
-              title="Listado"
-              subtitle="Vista operativa de negocios registrados en la plataforma."
+              title="Todos los negocios"
+              subtitle="Abre un negocio para revisar su alta, equipo y reservas."
               inputStateValue={searchQuery}
               inputOnchange={setSearchQuery}
               buttonOnOpen={openCreateModal}
@@ -276,22 +366,21 @@ export default function TenantsManagement() {
           {errorMessage ? (
             <p className="mt-4 text-sm text-danger">{errorMessage}</p>
           ) : filteredTenants.length === 0 ? (
-            <div className="mt-6 rounded-[28px] border border-dashed border-border bg-surface px-6 py-10 text-center">
-              <p className="text-base font-medium text-fg">
-                {tenants.length === 0
-                  ? 'No hay negocios registrados todavía.'
-                  : 'No hay resultados para esa búsqueda.'}
-              </p>
-              <p className="mt-2 text-sm text-muted">
-                {tenants.length === 0
-                  ? 'Crea el primero para empezar a gestionar administradores.'
-                  : 'Prueba otro término o limpia el filtro actual.'}
-              </p>
-            </div>
+            <EmptyState
+              className="mt-6"
+              icon={Building2}
+              title={tenants.length === 0 ? 'Crea el primer negocio' : 'No encontramos negocios'}
+              description={
+                tenants.length === 0
+                  ? 'Registra un negocio para asignarle administradores, plan y configuración operativa.'
+                  : 'Prueba otro nombre o limpia la búsqueda actual.'
+              }
+            />
           ) : (
             <div data-tour="tenants-table">
               <TenantsTable
                 tenants={filteredTenants}
+                onOpen={(tenant) => router.push(`/tenants/${tenant.id}`)}
                 onEdit={openEditModal}
                 onDeactivate={openDeactivateModal}
               />
@@ -323,12 +412,25 @@ export default function TenantsManagement() {
       >
         <TenantEditModalContent
           form={form}
+          onOperatingModelChange={(operating_model) =>
+            setForm((prev) => ({ ...prev, operating_model }))
+          }
+          plans={plans}
           isEditing={!!editingId}
           inviteAdminEnabled={inviteAdminEnabled}
           inviteAdminName={inviteAdminName}
           inviteAdminEmail={inviteAdminEmail}
           onNameChange={handleNameChange}
           onIsActiveChange={handleIsActiveChange}
+          onInitialPlanChange={(value) =>
+            setForm((current) => ({ ...current, initial_plan_id: value }))
+          }
+          onInitialPlanIntervalChange={(value) =>
+            setForm((current) => ({ ...current, initial_plan_interval: value }))
+          }
+          onInitialPlanReasonChange={(value) =>
+            setForm((current) => ({ ...current, initial_plan_reason: value }))
+          }
           onInviteAdminEnabledChange={setInviteAdminEnabled}
           onInviteAdminNameChange={setInviteAdminName}
           onInviteAdminEmailChange={setInviteAdminEmail}

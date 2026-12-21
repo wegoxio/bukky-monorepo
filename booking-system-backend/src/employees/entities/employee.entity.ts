@@ -7,6 +7,7 @@ import { Column, Entity, Index, JoinColumn, ManyToMany, ManyToOne, Unique } from
 @Unique('UQ_employees_tenant_email', ['tenant_id', 'email'])
 @Index('IDX_employees_tenant_active_name', ['tenant_id', 'is_active', 'name'])
 export class Employee extends BaseEntity {
+  @Column({ type: 'uuid', nullable: true }) owner_user_id: string | null;
   @Index('IDX_employees_tenant_id')
   @Column({ type: 'uuid' })
   tenant_id: string;

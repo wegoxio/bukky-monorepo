@@ -1,6 +1,7 @@
 'use client';
 
 import { useAuth } from '@/context/AuthContext';
+import { useLocation } from '@/context/LocationContext';
 import SelectField, { type SelectOption } from '@/modules/ui/SelectField';
 import { CircleHelp, Coins, DollarSign, Euro, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -53,6 +54,7 @@ const CURRENCY_OPTIONS: SelectOption[] = [
 
 export default function DashboardOverview() {
   const { user, token } = useAuth();
+  const { selectedLocationId } = useLocation();
   const [overview, setOverview] = useState<DashboardOverviewResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -65,6 +67,8 @@ export default function DashboardOverview() {
     setErrorMessage('');
     try {
       const data = await dashboardService.getOverview(token, {
+        location_id:
+          userRole === 'TENANT_ADMIN' && selectedLocationId ? selectedLocationId : undefined,
         currency: currency || (userRole === 'SUPER_ADMIN' ? 'USD' : undefined),
       });
       setOverview(data);
@@ -74,7 +78,7 @@ export default function DashboardOverview() {
     } finally {
       setIsLoading(false);
     }
-  }, [currency, token, userRole]);
+  }, [currency, selectedLocationId, token, userRole]);
 
   useEffect(() => {
     if (!token) return;

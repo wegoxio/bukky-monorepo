@@ -9,6 +9,8 @@ export const emptyServiceForm: ServiceFormState = {
   name: '',
   description: '',
   instructions: '',
+  image_url: '',
+  icon_name: 'sparkles',
   duration_minutes: 60,
   capacity: 1,
   min_capacity: 1,
@@ -20,15 +22,20 @@ export const emptyServiceForm: ServiceFormState = {
   price: 0,
   currency: 'USD',
   employee_ids: [],
+  location_ids: [],
   is_active: true,
   requires_confirmation: false,
 };
 
 export function toCreateServicePayload(form: ServiceFormState): CreateServicePayload {
   return {
+    payment_prices: form.payment_prices,
+    payment_rates: form.payment_rates,
     name: form.name.trim(),
     description: form.description.trim() || undefined,
     instructions: form.instructions.trim() || undefined,
+    image_url: form.image_url.trim() || undefined,
+    icon_name: form.icon_name || undefined,
     duration_minutes: form.duration_minutes,
     capacity: form.slot_capacity,
     min_capacity: 1,
@@ -42,14 +49,19 @@ export function toCreateServicePayload(form: ServiceFormState): CreateServicePay
     is_active: form.is_active,
     requires_confirmation: form.requires_confirmation,
     employee_ids: form.employee_ids,
+    location_ids: form.location_ids,
   };
 }
 
 export function toUpdateServicePayload(form: ServiceFormState): UpdateServicePayload {
   return {
+    payment_prices: form.payment_prices,
+    payment_rates: form.payment_rates,
     name: form.name.trim(),
     description: form.description.trim() || undefined,
     instructions: form.instructions.trim() || undefined,
+    image_url: form.image_url.trim() || undefined,
+    icon_name: form.icon_name || undefined,
     duration_minutes: form.duration_minutes,
     capacity: form.slot_capacity,
     min_capacity: 1,
@@ -61,6 +73,7 @@ export function toUpdateServicePayload(form: ServiceFormState): UpdateServicePay
     price: Number(form.price.toFixed(2)),
     currency: form.currency.trim().toUpperCase(),
     employee_ids: form.employee_ids,
+    location_ids: form.location_ids,
     is_active: form.is_active,
     requires_confirmation: form.requires_confirmation,
   };
@@ -68,9 +81,13 @@ export function toUpdateServicePayload(form: ServiceFormState): UpdateServicePay
 
 export function serviceToFormState(service: Service): ServiceFormState {
   return {
+    payment_prices: service.payment_prices,
+    payment_rates: service.payment_rates,
     name: service.name,
     description: service.description ?? '',
     instructions: service.instructions ?? '',
+    image_url: service.image_url ?? '',
+    icon_name: service.icon_name ?? 'sparkles',
     duration_minutes: service.duration_minutes,
     capacity: service.max_capacity ?? service.capacity,
     min_capacity: 1,
@@ -82,6 +99,7 @@ export function serviceToFormState(service: Service): ServiceFormState {
     price: Number(service.price),
     currency: service.currency,
     employee_ids: service.employees.map((employee) => employee.id),
+    location_ids: service.location_ids ?? [],
     is_active: service.is_active,
     requires_confirmation: service.requires_confirmation,
   };

@@ -1,8 +1,11 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, IsUUID, Matches, Max, Min } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class DashboardOverviewQueryDto {
+  @IsOptional()
+  @IsUUID('4')
+  location_id?: string;
   @IsOptional()
   @Transform(({ value }) => String(value).trim().toUpperCase())
   @Matches(/^[A-Z]{3}$/)

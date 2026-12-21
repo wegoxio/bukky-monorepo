@@ -59,6 +59,7 @@ function createBookingRepoMock(): MockRepo<Booking> {
 
 function createEmployee(overrides: Partial<Employee> = {}): Employee {
   return {
+    owner_user_id: null,
     id: 'employee-1',
     created_at: new Date('2026-03-10T10:00:00.000Z'),
     updated_at: new Date('2026-03-10T10:00:00.000Z'),
@@ -155,6 +156,7 @@ function createReminder(overrides: Partial<BookingReminder> = {}): BookingRemind
     updated_at: new Date('2026-03-18T21:00:00.000Z'),
     tenant_id: booking.tenant_id,
     booking_id: booking.id,
+    booking_start_at_utc: booking.start_at_utc,
     booking,
     tenant: undefined as never,
     audience: 'CUSTOMER',
@@ -227,6 +229,21 @@ describe('RemindersService', () => {
     );
   });
 
+  it('sends one reminder when customer and professional share an email', async () => {
+    const booking = createBooking({ customer_email: ' PRO@example.com ' });
+    jest.spyOn(service as any, 'loadBookingsForReminderWindow').mockResolvedValue([booking] as any);
+    remindersRepository.find.mockResolvedValue([]);
+    remindersRepository.save.mockResolvedValue(undefined);
+    const result = await service.dispatchTomorrowRemindersIfDue(
+      new Date('2026-03-18T21:00:00.000Z'),
+    );
+    expect(result.scheduled_count).toBe(1);
+    expect(remindersRepository.save).toHaveBeenCalledTimes(1);
+    expect(remindersRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ audience: 'CUSTOMER', target_email: 'pro@example.com' }),
+    );
+  });
+
   it('does not dispatch reminders before the configured 5pm cutoff', async () => {
     const loadBookingsSpy = jest.spyOn(service as any, 'loadBookingsForReminderWindow');
 
@@ -270,6 +287,7 @@ describe('RemindersService', () => {
     remindersRepository.find.mockImplementation(async () =>
       storedReminders.map((item) => ({
         booking_id: item.booking_id,
+        booking_start_at_utc: item.booking_start_at_utc,
         audience: item.audience,
         type: item.type,
         channel: item.channel,

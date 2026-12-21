@@ -54,6 +54,141 @@ function step(
 
 export const ONBOARDING_MODULES: OnboardingModule[] = [
   {
+    key: 'super-billing',
+    version: 'v1',
+    role: 'SUPER_ADMIN',
+    title: 'Planes y suscripciones',
+    eyebrow: 'Guía · Administración comercial',
+    description: 'Catálogo de planes, precios, límites y cuentas de negocios.',
+    route: '/billing',
+    durationLabel: '3 min aprox.',
+    tags: ['planes', 'suscripciones'],
+    icon: ReceiptText,
+    targetSelectors: ["[data-tour='plan-catalog-workspace']"],
+    steps: [
+      step(
+        "[data-tour='plan-catalog-workspace']",
+        'Catálogo comercial',
+        'Define planes, límites, precios y visibilidad comercial. La modalidad individual o equipo describe cómo opera el negocio y no sustituye a su plan.',
+      ),
+      step(
+        "[data-tour='plan-catalog-workspace']",
+        'Cuenta de cada negocio',
+        'Desde la ficha del negocio abre Plan y facturación para revisar suscripción, vigencia, facturas, pagos y cambios de plan. La cobertura y el cupo determinan si puede admitir nuevas reservas.',
+      ),
+      step(
+        "[data-tour='plan-catalog-workspace']",
+        'Pagos de clientes separados',
+        'Cada comercio configura efectivo, transferencia, Zelle, Pago móvil, seguro u otros métodos para sus servicios. Esos importes y datos pertenecen a las citas, no a las facturas de la suscripción Bukky.',
+      ),
+    ],
+  },
+  {
+    key: 'tenant-billing',
+    version: 'v1',
+    role: 'TENANT_ADMIN',
+    title: 'Plan y facturación',
+    eyebrow: 'Guía · Suscripción',
+    description: 'Revisa cobertura, límites y facturas de tu suscripción.',
+    route: '/billing',
+    durationLabel: '3 min aprox.',
+    tags: ['plan', 'límites'],
+    icon: ReceiptText,
+    targetSelectors: ["[data-tour='billing-workspace']"],
+    steps: [
+      step(
+        "[data-tour='billing-workspace']",
+        'Acceso del negocio',
+        'Aquí revisas la suscripción a Bukky, sus límites y facturas. Sin cobertura, el negocio queda limitado y no admite nuevas reservas públicas. Las consultas y la regularización del plan siguen disponibles.',
+      ),
+      step(
+        "[data-tour='billing-workspace']",
+        'Cobros separados',
+        'Los métodos con los que tus clientes pagan servicios se configuran en Métodos de pago. Aquí solo se gestiona tu suscripción. Los importes operativos de citas no acreditan pagos bancarios.',
+      ),
+    ],
+  },
+  {
+    key: 'tenant-customers',
+    version: 'v1',
+    role: 'TENANT_ADMIN',
+    title: 'Clientes',
+    eyebrow: 'Guía · Agenda',
+    description: 'Consulta los clientes e historial que generan tus reservas.',
+    route: '/customers',
+    durationLabel: '2 min aprox.',
+    tags: ['clientes', 'historial'],
+    icon: Users,
+    targetSelectors: ["[data-tour='customers-workspace']"],
+    steps: [
+      step(
+        "[data-tour='customers-workspace']",
+        'Clientes de tus reservas',
+        'Consulta los datos e historial de tus clientes. El precio y la forma de pago corresponden a cada cita, por lo que un mismo cliente puede reservar con métodos o monedas diferentes.',
+      ),
+    ],
+  },
+  {
+    key: 'tenant-payment-methods',
+    version: 'v3',
+    role: 'TENANT_ADMIN',
+    title: 'Métodos de pago',
+    eyebrow: 'Guía · Cobros del negocio',
+    description: 'Datos de cobro, opciones, monedas y precios por método.',
+    route: '/payment-methods',
+    durationLabel: '4 min aprox.',
+    tags: ['pagos', 'monedas', 'opciones'],
+    icon: ReceiptText,
+    targetSelectors: ["[data-tour='payment-methods-workspace']"],
+    steps: [
+      step(
+        "[data-tour='payment-methods-workspace']",
+        'Tus formas de cobro',
+        'Efectivo, transferencia, Zelle, Pago móvil y seguro médico están disponibles como punto de partida. Usa Ver detalles para consultar servicios vinculados y citas completadas. Edita los que utilizas o crea uno propio. Estos métodos son para tus clientes; Plan y facturación gestiona tu suscripción a Bukky.',
+      ),
+      step(
+        "[data-tour='payment-methods-workspace']",
+        'Datos y opciones',
+        'Abre un método y usa sus secciones General, Instrucciones e imagen, Datos para pagar y Opciones. Las monedas se eligen de un catálogo con símbolos; guarda o cancela antes de continuar. Usa opciones para agrupar aseguradoras u otras variantes; cada opción puede tener sus propios datos.',
+      ),
+      step(
+        "[data-tour='payment-methods-workspace']",
+        'Conecta los servicios',
+        'En Servicios, selecciona las formas de pago admitidas, un precio base por moneda y los importes especiales que necesites. No hay conversión automática. Deshabilitar un método solo afecta nuevas reservas.',
+      ),
+      step(
+        "[data-tour='payment-methods-workspace']",
+        'Confirmación y conservación',
+        'El cliente selecciona la forma de pago antes de reservar. Los métodos que requieren confirmación, como el seguro médico por defecto, dejan la cita pendiente. Seleccionarlos no procesa ni acredita un pago. La cita conserva su precio y datos originales al reprogramar.',
+      ),
+    ],
+  },
+  {
+    key: 'tenant-locations',
+    version: 'v1',
+    role: 'TENANT_ADMIN',
+    title: 'Sucursales',
+    eyebrow: 'Onboarding · Multi-sede',
+    description: 'Configura ubicaciones, contactos, horarios, servicios y profesionales por sede.',
+    route: '/locations',
+    durationLabel: '5 min aprox.',
+    tags: ['sucursales', 'mapa', 'horarios'],
+    icon: Building2,
+    targetSelectors: ["[data-tour='locations-workspace']"],
+    steps: [
+      step(
+        "[data-tour='locations-workspace']",
+        'Operación multi-sede',
+        'Crea y administra cada ubicación física. La sede seleccionada controla agenda, reportes y disponibilidad.',
+      ),
+      step(
+        "[data-tour='locations-workspace']",
+        'Datos y asignaciones por sede',
+        'Abre una sucursal y navega por Información, Ubicación y contacto, Horarios, Servicios y Profesionales. Guarda datos y horarios desde sus secciones; Guardar asignaciones actualiza únicamente servicios y profesionales.',
+      ),
+    ],
+  },
+  {
     key: 'tenant-dashboard',
     version: 'v2',
     role: 'TENANT_ADMIN',
@@ -168,11 +303,12 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
   },
   {
     key: 'tenant-services',
-    version: 'v2',
+    version: 'v3',
     role: 'TENANT_ADMIN',
     title: 'Servicios',
     eyebrow: 'Onboarding 3 · Servicios',
-    description: 'Crea servicios con duración, precio, capacidad, buffers y equipo asignado.',
+    description:
+      'Configura duración, capacidad, profesionales y precios por moneda y método de pago.',
     route: '/services',
     durationLabel: '4 min aprox.',
     tags: ['precio', 'capacidad', 'equipo'],
@@ -197,7 +333,7 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
       step(
         "[data-tour='services-table']",
         'Servicio como regla operativa',
-        'Cada fila define duración, precio, moneda, capacidad, buffers e instrucciones. Esto impacta directamente la disponibilidad pública.',
+        'Cada servicio define duración, capacidad, sucursales y profesionales. En su formulario seleccionas los métodos y opciones admitidos, precios base por moneda y precios especiales. Si no queda ninguna forma de pago utilizable, el servicio no se ofrece en la reserva pública.',
       ),
       step(
         "[data-tour='services-list-panel']",
@@ -208,7 +344,7 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
   },
   {
     key: 'tenant-employees',
-    version: 'v2',
+    version: 'v3',
     role: 'TENANT_ADMIN',
     title: 'Empleados',
     eyebrow: 'Onboarding 4 · Empleados',
@@ -236,13 +372,13 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
       step(
         "[data-tour='employees-table']",
         'Horarios y disponibilidad',
-        'La tabla permite editar datos y abrir horarios. Sin horarios publicados, el cliente no verá disponibilidad real para reservar.',
+        'En modalidad individual, el propietario es el profesional y el alta lo asigna a la sucursal. En equipo, asigna profesionales, servicios y sucursales. La agenda debe estar dentro de la apertura; sin horarios no hay disponibilidad. Cuando solo hay un profesional elegible, la reserva lo selecciona automáticamente.',
       ),
     ],
   },
   {
     key: 'tenant-bookings',
-    version: 'v2',
+    version: 'v3',
     role: 'TENANT_ADMIN',
     title: 'Citas',
     eyebrow: 'Onboarding 5 · Citas',
@@ -282,7 +418,7 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
       step(
         "[data-tour='bookings-create-button']",
         'Registrar cita manual',
-        'Úsalo cuando el cliente escribe por WhatsApp, llama o el negocio necesita bloquear una cita directamente.',
+        'Registra llamadas o solicitudes por WhatsApp. Selecciona servicio, forma de pago, moneda y, si corresponde, opción. El precio se verifica al guardar. Si el método requiere confirmación, la cita queda pendiente; luego puedes confirmarla desde sus acciones.',
         { side: 'left', align: 'center' },
       ),
       step(
@@ -293,7 +429,7 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
       step(
         "[data-tour='bookings-table']",
         'Acciones por cita',
-        'Desde la tabla puedes ver detalle, confirmar, cancelar, completar o reprogramar. Es la vista de trabajo rápido.',
+        'Desde la tabla puedes confirmar, cancelar, completar o reprogramar. El detalle conserva el importe, moneda e instrucciones pactados al reservar, aunque después edites el método o el servicio. Reprogramar conserva esos datos. Completar la cita no acredita un cobro.',
       ),
       step(
         "[data-tour='bookings-calendar']",
@@ -512,7 +648,7 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
   },
   {
     key: 'super-businesses',
-    version: 'v2',
+    version: 'v4',
     role: 'SUPER_ADMIN',
     title: 'Negocios',
     eyebrow: 'Onboarding 3 · Negocios',
@@ -524,29 +660,29 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
     targetSelectors: [
       "[data-tour='tenants-summary']",
       "[data-tour='tenants-controls']",
-      "[data-tour='tenants-table']",
+      "[data-tour='tenants-list-panel']",
     ],
     steps: [
       step(
         "[data-tour='tenants-summary']",
         'Estado de negocios',
-        'El resumen indica cuántos comercios existen y cuántos están activos.',
+        'Habilitado no significa listo para reservar. Un negocio con alta incompleta aparece en configuración. Su enlace público requiere alta finalizada, plan vigente, cupo y una sucursal con servicio, forma de pago, profesional y horario compatibles.',
       ),
       step(
         "[data-tour='tenants-controls']",
         'Crear o buscar negocio',
-        'Crea comercios, define slug y opcionalmente invita un administrador inicial.',
+        'Elige modalidad individual o equipo, propietario cuando corresponde y plan inicial. La invitación inicia el asistente de cuenta, ubicación, apertura, profesional, servicio, métodos de pago, precios y disponibilidad. La ficha del negocio muestra qué falta para abrir su agenda.',
       ),
       step(
-        "[data-tour='tenants-table']",
+        "[data-tour='tenants-list-panel']",
         'Operación por comercio',
-        'La tabla permite editar datos y desactivar negocios cuando sea necesario bloquear su operación.',
+        'Aquí encontrarás tus negocios. Crea el primero si la lista está vacía; después podrás abrir su ficha, editar sus datos o deshabilitar su acceso. En móvil se muestran como tarjetas.',
       ),
     ],
   },
   {
     key: 'super-admins',
-    version: 'v1',
+    version: 'v3',
     role: 'SUPER_ADMIN',
     title: 'Admins de negocio',
     eyebrow: 'Onboarding 4 · Admins',
@@ -569,7 +705,7 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
       step(
         "[data-tour='tenant-admins-controls']",
         'Invitar administrador',
-        'El alta envía una invitación segura: el usuario define su contraseña desde enlace, no manualmente.',
+        'La invitación abre el alta guiada: cuenta, ubicación, apertura, profesional cuando corresponde, servicio, métodos de pago, precios, disponibilidad y revisión. Activar la cuenta no publica el negocio: debe terminar su configuración.',
       ),
       step(
         "[data-tour='tenant-admins-table']",
@@ -657,8 +793,38 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
   },
 ];
 
-export function getOnboardingModulesForRole(role: User['role']): OnboardingModule[] {
-  return ONBOARDING_MODULES.filter((module) => module.role === role);
+export function getOnboardingModulesForRole(
+  role: User['role'],
+  model?: 'TEAM' | 'SOLO_PROVIDER',
+): OnboardingModule[] {
+  return ONBOARDING_MODULES.filter((module) => module.role === role).map((module) => {
+    if (model !== 'SOLO_PROVIDER' || module.key !== 'tenant-employees') return module;
+    return {
+      ...module,
+      key: 'tenant-solo-profile',
+      version: 'v4',
+      eyebrow: 'Guía · Mi perfil profesional',
+      title: 'Mi perfil profesional',
+      description: 'Completa tu perfil y horario; ya estás vinculado como propietario.',
+      steps: [
+        step(
+          "[data-tour='employees-summary']",
+          'Tu perfil profesional',
+          'Tu usuario administra el negocio y tu perfil profesional conserva agenda, servicios y citas. Completa primero sucursal, apertura y servicios.',
+        ),
+        step(
+          "[data-tour='employees-controls']",
+          'Modalidad individual',
+          'No necesitas crear otro profesional. Para incorporar un equipo ve a Configuración, Modalidad y propietario del negocio. Se conservan el plan y las citas.',
+        ),
+        step(
+          "[data-tour='employees-table']",
+          'Configura tu agenda',
+          'Edita tus datos y horarios por sucursal. Las reservas solo estarán disponibles cuando la agenda coincida con la apertura y los servicios asignados.',
+        ),
+      ],
+    };
+  });
 }
 
 export const ONBOARDING_EMPTY_ICON = BookOpenCheck;

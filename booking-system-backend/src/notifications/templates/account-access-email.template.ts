@@ -41,6 +41,7 @@ function withAlpha(hex: string, alpha: number): string {
 type AccountAccessEmailTemplateInput = {
   businessName: string;
   preheader: string;
+  guidedSetup?: boolean;
   eyebrow: string;
   headline: string;
   intro: string;
@@ -121,6 +122,7 @@ export function buildAccountAccessEmail(input: AccountAccessEmailTemplateInput):
               </tr>
               <tr>
                 <td style="padding:26px 30px 12px;">
+                  ${input.guidedSetup ? '<div style="margin-bottom:20px;padding:18px;border-radius:16px;background:#f7f1ff;color:#523289;font-size:13px;line-height:1.8;"><strong>Tu puesta en marcha, paso a paso</strong><br/>1. Tu cuenta &nbsp; → &nbsp; 2. Tu negocio &nbsp; → &nbsp; 3. Tu agenda<br/><span style="color:#707687;">Para negocios nuevos. Guarda cada paso y continúa a tu ritmo.</span><div style="height:5px;margin-top:12px;border-radius:8px;background:#e6d5ff;"><div style="height:5px;width:10%;border-radius:8px;background:#9759ef;"></div></div></div>' : ''}
                   <div style="padding:24px;border-radius:22px;background:${escapeHtml(withAlpha(primary, 0.06))};border:1px solid ${escapeHtml(withAlpha(primary, 0.24))};">
                     <p style="margin:0 0 18px;font-size:14px;line-height:1.7;color:${escapeHtml(textSecondary)};">
                       Para continuar, usa este enlace seguro y completa tu acceso.
@@ -206,11 +208,12 @@ export function buildTenantAdminInvitationEmail(input: {
 } {
   return buildAccountAccessEmail({
     businessName: input.tenantName,
+    guidedSetup: true,
     preheader: 'Activa tu acceso y define tu contraseña segura.',
     eyebrow: 'Activación de acceso',
-    headline: 'Verifica tu correo y completa tu acceso',
-    intro: `Te han invitado a administrar ${input.tenantName} desde Bukky. Al abrir este enlace verificaremos tu correo y podrás definir la contraseña con la que entrarás al panel.`,
-    actionLabel: 'Activar acceso',
+    headline: 'Tu negocio empieza aquí',
+    intro: `Te han invitado a administrar ${input.tenantName} desde Bukky. Primero crearás tu contraseña. Si el negocio es nuevo, te acompañaremos paso a paso: ubicación, horarios, primer servicio y agenda. Puedes guardar tu progreso y continuar más tarde.`,
+    actionLabel: 'Comenzar configuración',
     actionUrl: input.setupUrl,
     expiryLabel: `Este enlace expira el ${formatExpiry(input.expiresAt)}.`,
     supportLabel:

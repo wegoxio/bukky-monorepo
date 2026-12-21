@@ -1,6 +1,9 @@
+import { PaymentMethod } from '../payment-methods/payment-method.entity';
+import { paymentChoices, selectPayment } from '../payment-methods/payment-rules';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -53,6 +56,12 @@ import {
 } from './bookings-public.types';
 import { CreateManualBookingDto } from './dto/create-manual-booking.dto';
 import { ReschedulePublicBookingDto } from './dto/reschedule-public-booking.dto';
+import { UpdatePublicBookingDetailsDto } from './dto/update-public-booking-details.dto';
+import { CustomersService } from '../customers/customers.service';
+import { BillingService } from '../billing/billing.service';
+import { Location } from '../locations/entities/location.entity';
+import { intersectOpeningHours } from '../locations/location-hours';
+import { lockTenantOperations } from '../common/operational-rules';
 
 type CurrentJwtUser = {
   sub: string;
@@ -61,6 +70,11 @@ type CurrentJwtUser = {
 };
 
 type BookingCreationDtoLike = {
+  payment_method_id?: string;
+  payment_option_id?: string;
+  payment_currency?: string;
+  expected_unit_price?: string;
+  location_id?: string;
   employee_id: string;
   service_ids: string[];
   start_at_utc: string;
@@ -113,6 +127,8 @@ export class BookingsService {
     private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
+    private readonly customersService?: CustomersService,
+    private readonly billingService?: BillingService,
   ) {}
 
   async findEligibleEmployees(
@@ -120,11 +136,24 @@ export class BookingsService {
     currentUser: CurrentJwtUser,
   ): Promise<Employee[]> {
     const tenantId = this.requireTenantId(currentUser);
-    return this.findEligibleEmployeesByTenantId(tenantId, query.service_ids);
+    return this.findEligibleEmployeesByTenantId(tenantId, query.service_ids, query.location_id);
   }
 
-  async listPublicServicesByTenantSlug(tenantSlug: string): Promise<PublicBookingService[]> {
+  async listPublicServicesByTenantSlug(
+    tenantSlug: string,
+    locationId?: string,
+  ): Promise<PublicBookingService[]> {
     const tenant = await this.findActiveTenantBySlug(tenantSlug);
+    const resolvedLocationId =
+      locationId ||
+      (
+        await this.dataSource.query<{ id: string }[]>(
+          'SELECT id FROM locations WHERE tenant_id=$1 AND is_primary=true AND is_active=true LIMIT 1',
+          [tenant.id],
+        )
+      )[0]?.id;
+    if (!resolvedLocationId) return [];
+    await this.requireOperationalLocation(tenant.id, resolvedLocationId, true);
     const services = await this.servicesRepository.find({
       where: {
         tenant_id: tenant.id,
@@ -142,17 +171,40 @@ export class BookingsService {
     const publicEmployeeWorkingDays = await this.buildPublicEmployeeWorkingDaysMap(
       tenant.id,
       services.flatMap((service) => service.employees.map((employee) => employee.id)),
+      resolvedLocationId,
     );
+    const [serviceAssignments, employeeAssignments] = await Promise.all([
+      this.dataSource.query<{ service_id: string }[]>(
+        'SELECT service_id FROM service_locations WHERE location_id=$1 AND is_active=true',
+        [resolvedLocationId],
+      ),
+      this.dataSource.query<{ employee_id: string }[]>(
+        'SELECT employee_id FROM employee_locations WHERE location_id=$1 AND is_active=true',
+        [resolvedLocationId],
+      ),
+    ]);
+    const methods = await this.dataSource
+      .getRepository(PaymentMethod)
+      .findBy({ tenant_id: tenant.id });
+    const locationServiceIds = new Set(serviceAssignments.map((row) => row.service_id));
+    const locationEmployeeIds = new Set(employeeAssignments.map((row) => row.employee_id));
 
     return services
+      .filter((service) => locationServiceIds.has(service.id))
       .map((service) => {
         const eligibleEmployees = service.employees
-          .filter((employee) => employee.is_active && employee.tenant_id === tenant.id)
+          .filter(
+            (employee) =>
+              employee.is_active &&
+              employee.tenant_id === tenant.id &&
+              locationEmployeeIds.has(employee.id),
+          )
           .map((employee) =>
             this.toPublicBookingEmployee(employee, publicEmployeeWorkingDays.get(employee.id)),
           );
 
-        if (eligibleEmployees.length === 0) {
+        const payment_choices = paymentChoices(service, methods);
+        if (eligibleEmployees.length === 0 || payment_choices.length === 0) {
           return null;
         }
 
@@ -161,6 +213,8 @@ export class BookingsService {
           name: service.name,
           description: service.description,
           instructions: service.instructions,
+          image_url: service.image_url ?? null,
+          icon_name: service.icon_name ?? null,
           duration_minutes: service.duration_minutes,
           capacity: service.capacity,
           min_capacity: service.min_capacity,
@@ -170,6 +224,7 @@ export class BookingsService {
           slot_capacity: service.slot_capacity,
           pricing_model: service.pricing_model,
           requires_confirmation: service.requires_confirmation,
+          payment_choices,
           price: Number(service.price).toFixed(2),
           currency: service.currency,
           is_active: service.is_active,
@@ -179,15 +234,51 @@ export class BookingsService {
       .filter((service): service is PublicBookingService => service !== null);
   }
 
+  async listPublicLocationsByTenantSlug(tenantSlug: string) {
+    const tenant = await this.findActiveTenantBySlug(tenantSlug);
+    return this.dataSource.query<
+      Array<{
+        id: string;
+        name: string;
+        slug: string;
+        address_line: string;
+        city: string | null;
+        state: string | null;
+        country: string;
+        postal_code: string | null;
+        latitude: string;
+        longitude: string;
+        timezone: string;
+        phone: string | null;
+        whatsapp: string | null;
+        email: string | null;
+        arrival_instructions: string | null;
+        business_hours: unknown[];
+        is_primary: boolean;
+      }>
+    >(
+      `SELECT id,name,slug,address_line,city,state,country,postal_code,latitude,longitude,timezone,phone,whatsapp,email,arrival_instructions,business_hours,is_primary
+       FROM locations WHERE tenant_id=$1::uuid AND is_active=true AND is_public=true ORDER BY is_primary DESC,name ASC`,
+      [tenant.id],
+    );
+  }
+
   async findPublicEligibleEmployeesByTenantSlug(
     tenantSlug: string,
     query: EligibleEmployeesQueryDto,
   ): Promise<PublicBookingEmployee[]> {
     const tenant = await this.findActiveTenantBySlug(tenantSlug);
-    const employees = await this.findEligibleEmployeesByTenantId(tenant.id, query.service_ids);
+    if (query.location_id)
+      await this.requireOperationalLocation(tenant.id, query.location_id, true);
+    const employees = await this.findEligibleEmployeesByTenantId(
+      tenant.id,
+      query.service_ids,
+      query.location_id,
+    );
     const publicEmployeeWorkingDays = await this.buildPublicEmployeeWorkingDaysMap(
       tenant.id,
       employees.map((employee) => employee.id),
+      query.location_id,
     );
 
     return employees.map((employee) =>
@@ -208,10 +299,21 @@ export class BookingsService {
   }> {
     const tenantId = this.requireTenantId(currentUser);
     const employee = await this.findTenantEmployee(employeeId, tenantId);
+    const assignment = await this.dataSource.query<{ employee_id: string }[]>(
+      `SELECT el.employee_id FROM employee_locations el
+       JOIN locations l ON l.id = el.location_id
+       WHERE el.employee_id = $1::uuid AND el.location_id = $2::uuid
+         AND el.is_active = true AND l.tenant_id = $3::uuid AND l.is_active = true`,
+      [employee.id, dto.location_id, tenantId],
+    );
+    if (assignment.length === 0) {
+      throw new BadRequestException('El profesional no está asignado a esta sucursal.');
+    }
     const existingWorkingHoursCount = await this.scheduleRulesRepository.count({
       where: {
         tenant_id: tenantId,
         employee_id: employee.id,
+        location_id: dto.location_id,
         is_active: true,
       },
     });
@@ -234,6 +336,43 @@ export class BookingsService {
     }
 
     await this.dataSource.transaction(async (manager) => {
+      await lockTenantOperations(manager, tenantId);
+      const schedulesAtOtherLocations = await manager.query<
+        Array<{
+          location_id: string;
+          location_name: string;
+          day_of_week: number;
+          start_time_local: string;
+          end_time_local: string;
+        }>
+      >(
+        `SELECT r.location_id::text, l.name AS location_name, r.day_of_week,
+              r.start_time_local::text, r.end_time_local::text
+       FROM employee_schedule_rules r
+       JOIN locations l ON l.id = r.location_id
+       WHERE r.tenant_id = $1::uuid
+         AND r.employee_id = $2::uuid
+         AND r.location_id <> $3::uuid
+         AND r.is_active = true
+         AND l.is_active = true`,
+        [tenantId, employee.id, dto.location_id],
+      );
+      for (const candidate of dto.working_hours) {
+        const candidateStart = parseTimeToMinutes(candidate.start_time_local);
+        const candidateEnd = parseTimeToMinutes(candidate.end_time_local);
+        const conflict = schedulesAtOtherLocations.find(
+          (existing) =>
+            existing.day_of_week === candidate.day_of_week &&
+            candidateStart < parseTimeToMinutes(existing.end_time_local) &&
+            candidateEnd > parseTimeToMinutes(existing.start_time_local),
+        );
+        if (conflict) {
+          throw new ConflictException(
+            `El profesional ya tiene un horario superpuesto en la sucursal "${conflict.location_name}".`,
+          );
+        }
+      }
+
       await manager.getRepository(Employee).update(
         { id: employee.id, tenant_id: tenantId },
         {
@@ -244,16 +383,19 @@ export class BookingsService {
       await manager.getRepository(EmployeeScheduleRule).delete({
         tenant_id: tenantId,
         employee_id: employee.id,
+        location_id: dto.location_id,
       });
       await manager.getRepository(EmployeeScheduleBreak).delete({
         tenant_id: tenantId,
         employee_id: employee.id,
+        location_id: dto.location_id,
       });
 
       const scheduleRules = dto.working_hours.map((interval) =>
         manager.getRepository(EmployeeScheduleRule).create({
           tenant_id: tenantId,
           employee_id: employee.id,
+          location_id: dto.location_id,
           day_of_week: interval.day_of_week,
           start_time_local: this.normalizeLocalTime(interval.start_time_local),
           end_time_local: this.normalizeLocalTime(interval.end_time_local),
@@ -269,6 +411,7 @@ export class BookingsService {
         manager.getRepository(EmployeeScheduleBreak).create({
           tenant_id: tenantId,
           employee_id: employee.id,
+          location_id: dto.location_id,
           day_of_week: interval.day_of_week,
           start_time_local: this.normalizeLocalTime(interval.start_time_local),
           end_time_local: this.normalizeLocalTime(interval.end_time_local),
@@ -292,15 +435,17 @@ export class BookingsService {
         slot_interval_minutes: employee.slot_interval_minutes ?? 15,
         working_hours_count: dto.working_hours.length,
         breaks_count: dto.breaks?.length ?? 0,
+        location_id: dto.location_id,
       },
     });
 
-    return this.getEmployeeSchedule(employee.id, currentUser);
+    return this.getEmployeeSchedule(employee.id, currentUser, dto.location_id);
   }
 
   async getEmployeeSchedule(
     employeeId: string,
     currentUser: CurrentJwtUser,
+    locationId?: string,
   ): Promise<{
     employee_id: string;
     schedule_timezone: string;
@@ -317,6 +462,7 @@ export class BookingsService {
         where: {
           tenant_id: tenantId,
           employee_id: employee.id,
+          ...(locationId ? { location_id: locationId } : {}),
           is_active: true,
         },
         order: {
@@ -328,6 +474,7 @@ export class BookingsService {
         where: {
           tenant_id: tenantId,
           employee_id: employee.id,
+          ...(locationId ? { location_id: locationId } : {}),
           is_active: true,
         },
         order: {
@@ -378,6 +525,7 @@ export class BookingsService {
     }
 
     const created = await this.dataSource.transaction(async (manager) => {
+      await lockTenantOperations(manager, tenantId);
       const lockedEmployee = await manager.getRepository(Employee).findOne({
         where: { id: employee.id, tenant_id: tenantId },
         lock: { mode: 'pessimistic_write' },
@@ -494,6 +642,7 @@ export class BookingsService {
     slots: Array<{ start_at_utc: string; end_at_utc: string }>;
   }> {
     const tenant = await this.findActiveTenantBySlug(tenantSlug);
+    await this.requireOperationalLocation(tenant.id, query.location_id, true);
     return this.getAvailabilityByTenantId(tenant.id, query);
   }
 
@@ -537,7 +686,7 @@ export class BookingsService {
         status: manualDto.status,
         cancellationReason: manualDto.cancellation_reason?.trim() || null,
         allowOverlap: manualDto.allow_overlap ?? false,
-        sendCreateNotifications: false,
+        sendCreateNotifications: true,
       });
     }
 
@@ -570,7 +719,10 @@ export class BookingsService {
     };
     summary: { today_count: number };
   }> {
-    const tenantId = this.requireTenantId(currentUser);
+    const tenantId =
+      currentUser.role === 'SUPER_ADMIN'
+        ? query.tenant_id?.trim() || null
+        : this.requireTenantId(currentUser);
     const page = this.normalizePage(query.page);
     const limit = this.normalizeLimit(query.limit);
     const timezone = query.timezone?.trim() || 'UTC';
@@ -580,18 +732,19 @@ export class BookingsService {
       formatDateInTimeZone(new Date(), timezone),
       timezone,
     );
-    const todayCount = await this.bookingsRepository
+    const todayCountQuery = this.bookingsRepository
       .createQueryBuilder('today_booking')
-      .where('today_booking.tenant_id = :tenantId', { tenantId })
-      .andWhere(
+      .where(
         'today_booking.start_at_utc >= :todayStart AND today_booking.start_at_utc < :todayEnd',
         { todayStart: todayRange.start, todayEnd: todayRange.end },
-      )
-      .getCount();
+      );
+    if (tenantId) todayCountQuery.andWhere('today_booking.tenant_id = :tenantId', { tenantId });
+    const todayCount = await todayCountQuery.getCount();
 
-    const baseQb = this.bookingsRepository
-      .createQueryBuilder('booking')
-      .where('booking.tenant_id = :tenantId', { tenantId });
+    const baseQb = this.bookingsRepository.createQueryBuilder('booking').where('1 = 1');
+    if (tenantId) baseQb.andWhere('booking.tenant_id = :tenantId', { tenantId });
+    if (query.location_id)
+      baseQb.andWhere('booking.location_id = :locationId', { locationId: query.location_id });
 
     if (query.employee_id) {
       baseQb.andWhere('booking.employee_id = :employeeId', {
@@ -709,6 +862,7 @@ export class BookingsService {
     const rows = await this.bookingsRepository
       .createQueryBuilder('booking')
       .leftJoinAndSelect('booking.employee', 'employee')
+      .leftJoinAndSelect('booking.tenant', 'tenant')
       .leftJoinAndSelect('booking.items', 'items')
       .where('booking.id IN (:...bookingIds)', { bookingIds })
       .orderBy(
@@ -751,6 +905,7 @@ export class BookingsService {
     const cancellationReason = dto.cancellation_reason?.trim() || null;
     const isCancellationStatus = this.isCancellationStatus(nextStatus);
     const result = await this.dataSource.transaction(async (manager) => {
+      await lockTenantOperations(manager, tenantId);
       const booking = await manager
         .getRepository(Booking)
         .createQueryBuilder('booking')
@@ -807,6 +962,23 @@ export class BookingsService {
       }
 
       const updated = await manager.getRepository(Booking).save(booking);
+      if (updated.customer_id)
+        await this.customersService?.refreshCustomerStats(updated.customer_id, manager);
+      await this.auditService.log(
+        {
+          actor_user_id: currentUser.sub,
+          tenant_id: updated.tenant_id,
+          action: 'BOOKING_STATUS_UPDATED',
+          entity: 'booking',
+          entity_id: updated.id,
+          metadata: {
+            previous_status: previousStatus,
+            status: updated.status,
+            cancellation_reason: updated.cancellation_reason,
+          },
+        },
+        manager,
+      );
       return { booking: updated, previousStatus, changed: true };
     });
 
@@ -815,22 +987,14 @@ export class BookingsService {
     }
     const updated = result.booking;
 
-    await this.auditService.log({
-      actor_user_id: currentUser.sub,
-      tenant_id: updated.tenant_id,
-      action: 'BOOKING_STATUS_UPDATED',
-      entity: 'booking',
-      entity_id: updated.id,
-      metadata: {
-        previous_status: result.previousStatus,
-        status: updated.status,
-        cancellation_reason: updated.cancellation_reason,
-      },
-    });
-
     const hydratedBooking = await this.findOneByTenantId(updated.id, updated.tenant_id);
 
-    if (nextStatus === 'COMPLETED') {
+    if (nextStatus === 'CONFIRMED') {
+      void this.notificationsService.sendBookingLifecycleNotifications(
+        hydratedBooking,
+        'BOOKING_CONFIRMED',
+      );
+    } else if (nextStatus === 'COMPLETED') {
       void this.notificationsService.sendBookingLifecycleNotifications(
         hydratedBooking,
         'BOOKING_COMPLETED',
@@ -888,12 +1052,14 @@ export class BookingsService {
 
     const availability = await this.computeAvailability({
       tenantId: booking.tenant_id,
+      locationId: booking.location_id!,
       employeeId: booking.employee_id,
       serviceIds,
       date: query.date,
       timezone: query.timezone,
       partySize: this.normalizePartySize(booking.party_size),
       excludeBookingId: booking.id,
+      contract: booking.items[0],
     });
 
     return {
@@ -917,6 +1083,7 @@ export class BookingsService {
   async reschedulePublicBookingByManagementToken(
     token: string,
     dto: ReschedulePublicBookingDto,
+    requestKey?: string,
   ): Promise<PublicBookingManagement> {
     const booking = await this.findBookingByManagementToken(token);
     const updated = await this.rescheduleBookingByTenantId(
@@ -924,8 +1091,72 @@ export class BookingsService {
       dto,
       booking.tenant_id,
       null,
+      requestKey,
     );
     return this.toPublicBookingManagement(updated);
+  }
+
+  async updatePublicBookingDetailsByManagementToken(
+    token: string,
+    dto: Omit<UpdatePublicBookingDetailsDto, 'captcha_token'>,
+  ): Promise<PublicBookingManagement> {
+    const booking = await this.findBookingByManagementToken(token);
+    if (
+      !BOOKING_BLOCKING_STATUSES.includes(
+        booking.status as (typeof BOOKING_BLOCKING_STATUSES)[number],
+      )
+    ) {
+      throw new ConflictException('Solo puedes modificar los datos de una cita activa.');
+    }
+
+    const normalizedPhone = normalizePhoneInput({
+      countryIso2: dto.customer_phone_country_iso2,
+      nationalNumber: dto.customer_phone_national_number,
+      fieldLabel: 'teléfono del cliente',
+    });
+    booking.customer_name = dto.customer_name.trim();
+    booking.customer_email = dto.customer_email.trim().toLowerCase();
+    booking.customer_phone = normalizedPhone.display;
+    booking.customer_phone_country_iso2 = normalizedPhone.countryIso2;
+    booking.customer_phone_national_number = normalizedPhone.nationalNumber;
+    booking.customer_phone_e164 = normalizedPhone.e164;
+    booking.notes = dto.notes?.trim() || null;
+
+    const updated = await this.dataSource.transaction(async (manager) => {
+      await lockTenantOperations(manager, booking.tenant_id);
+      const current = await manager
+        .getRepository(Booking)
+        .findOne({ where: { id: booking.id }, lock: { mode: 'pessimistic_write' } });
+      if (!current || !['PENDING', 'CONFIRMED'].includes(current.status))
+        throw new ConflictException('Solo puedes modificar los datos de una cita activa.');
+      const previousCustomerId = current.customer_id;
+      Object.assign(current, {
+        customer_name: booking.customer_name,
+        customer_email: booking.customer_email,
+        customer_phone: booking.customer_phone,
+        customer_phone_country_iso2: booking.customer_phone_country_iso2,
+        customer_phone_national_number: booking.customer_phone_national_number,
+        customer_phone_e164: booking.customer_phone_e164,
+        notes: booking.notes,
+      });
+      const saved = await manager.getRepository(Booking).save(current);
+      await this.customersService?.reconcileBooking(saved, previousCustomerId, manager);
+      await this.auditService.log(
+        {
+          actor_user_id: null,
+          tenant_id: saved.tenant_id,
+          action: 'BOOKING_DETAILS_UPDATED',
+          entity: 'booking',
+          entity_id: saved.id,
+          metadata: { source: 'PUBLIC_MANAGEMENT' },
+        },
+        manager,
+      );
+      return saved;
+    });
+    return this.toPublicBookingManagement(
+      await this.findOneByTenantId(updated.id, updated.tenant_id),
+    );
   }
 
   private async rescheduleBookingByTenantId(
@@ -933,6 +1164,7 @@ export class BookingsService {
     dto: RescheduleBookingDto,
     tenantId: string,
     actorUserId: string | null,
+    requestKey?: string,
   ): Promise<Booking> {
     const requestedStartAt = new Date(dto.start_at_utc);
     if (Number.isNaN(requestedStartAt.getTime())) {
@@ -940,6 +1172,19 @@ export class BookingsService {
     }
 
     const booking = await this.findOneByTenantId(id, tenantId);
+    if (requestKey) {
+      const [previous] = await this.dataSource.query<Array<{ requested_start: Date }>>(
+        'SELECT requested_start FROM booking_reschedule_requests WHERE booking_id=$1::uuid AND request_key=$2',
+        [id, requestKey],
+      );
+      if (previous) {
+        if (new Date(previous.requested_start).getTime() !== requestedStartAt.getTime())
+          throw new ConflictException(
+            'Esta clave de idempotencia ya se utilizó para otro horario.',
+          );
+        return booking;
+      }
+    }
     if (!['PENDING', 'CONFIRMED'].includes(booking.status)) {
       throw new ConflictException('Solo puedes reprogramar citas pendientes o confirmadas.');
     }
@@ -951,7 +1196,9 @@ export class BookingsService {
       );
     }
 
-    const selectedServices = await this.resolveActiveServices(tenantId, serviceIds);
+    const selectedServices = (await this.resolveActiveServices(tenantId, serviceIds)).map(
+      (service) => this.withBookingContract(service, booking.items[0]),
+    );
     const selectedService = selectedServices[0];
     const employee = await this.findTenantEmployee(booking.employee_id, tenantId, true);
     this.assertEmployeeOffersAllServices(employee, serviceIds);
@@ -959,17 +1206,19 @@ export class BookingsService {
     const partySize = this.normalizePartySize(booking.party_size);
     this.assertPartySizeAllowed(selectedService, partySize);
 
-    const timezone = dto.timezone?.trim() || employee.schedule_timezone || 'UTC';
+    const timezone = employee.schedule_timezone || 'UTC';
     this.assertValidTimezone(timezone);
     const localDate = formatDateInTimeZone(requestedStartAt, timezone);
     const availability = await this.computeAvailability({
       tenantId,
+      locationId: booking.location_id!,
       employeeId: employee.id,
       serviceIds,
       date: localDate,
       timezone,
       partySize,
       excludeBookingId: booking.id,
+      contract: booking.items[0],
     });
 
     const matchedSlot = availability.slots.find(
@@ -987,6 +1236,48 @@ export class BookingsService {
     const nextBusyEndAt = new Date(nextEndAt.getTime() + bufferAfterMinutes * 60 * 1000);
 
     const result = await this.dataSource.transaction(async (manager) => {
+      await lockTenantOperations(manager, tenantId);
+      if (requestKey) {
+        await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `reschedule:${id}:${requestKey}`,
+        ]);
+        const [previous] = await manager.query<Array<{ requested_start: Date }>>(
+          'SELECT requested_start FROM booking_reschedule_requests WHERE booking_id=$1::uuid AND request_key=$2',
+          [id, requestKey],
+        );
+        if (previous) {
+          if (new Date(previous.requested_start).getTime() !== requestedStartAt.getTime())
+            throw new ConflictException(
+              'Esta clave de idempotencia ya se utilizó para otro horario.',
+            );
+          return {
+            booking,
+            previousStartAt: booking.start_at_utc,
+            previousEndAt: booking.end_at_utc,
+            replayed: true,
+          };
+        }
+      }
+      const fresh = await this.computeAvailability({
+        tenantId,
+        locationId: booking.location_id!,
+        employeeId: employee.id,
+        serviceIds,
+        date: localDate,
+        partySize,
+        excludeBookingId: booking.id,
+        contract: booking.items[0],
+      });
+      if (
+        !fresh.slots.some(
+          (slot) =>
+            slot.start_at_utc.getTime() === nextStartAt.getTime() &&
+            slot.end_at_utc.getTime() === nextEndAt.getTime(),
+        )
+      )
+        throw new ConflictException(
+          'La disponibilidad cambió. Actualiza los horarios y vuelve a intentarlo.',
+        );
       const lockedBooking = await manager
         .getRepository(Booking)
         .createQueryBuilder('booking')
@@ -1070,26 +1361,47 @@ export class BookingsService {
       lockedBooking.end_at_utc = nextEndAt;
       lockedBooking.busy_start_at_utc = nextBusyStartAt;
       lockedBooking.busy_end_at_utc = nextBusyEndAt;
+      if (lockedBooking.management_token_hash) {
+        lockedBooking.management_token_expires_at = new Date(
+          Math.max(Date.now(), nextEndAt.getTime()) + 30 * 86400000,
+        );
+      }
 
       const updated = await manager.getRepository(Booking).save(lockedBooking);
+      if (updated.customer_id)
+        await this.customersService?.refreshCustomerStats(updated.customer_id, manager);
+      await this.auditService.log(
+        {
+          actor_user_id: actorUserId,
+          tenant_id: tenantId,
+          action: 'BOOKING_RESCHEDULED',
+          entity: 'booking',
+          entity_id: updated.id,
+          metadata: {
+            previous_start_at_utc: previousStartAt,
+            previous_end_at_utc: previousEndAt,
+            start_at_utc: updated.start_at_utc,
+            end_at_utc: updated.end_at_utc,
+          },
+        },
+        manager,
+      );
+      if (requestKey)
+        await manager.query(
+          'INSERT INTO booking_reschedule_requests (booking_id,request_key,requested_start) VALUES ($1::uuid,$2,$3)',
+          [id, requestKey, requestedStartAt],
+        );
       return { booking: updated, previousStartAt, previousEndAt };
     });
 
-    await this.auditService.log({
-      actor_user_id: actorUserId,
-      tenant_id: tenantId,
-      action: 'BOOKING_RESCHEDULED',
-      entity: 'booking',
-      entity_id: result.booking.id,
-      metadata: {
-        previous_start_at_utc: result.previousStartAt,
-        previous_end_at_utc: result.previousEndAt,
-        start_at_utc: result.booking.start_at_utc,
-        end_at_utc: result.booking.end_at_utc,
-      },
-    });
+    if (result.replayed) return this.findOneByTenantId(id, tenantId);
 
-    return this.findOneByTenantId(result.booking.id, tenantId);
+    const hydrated = await this.findOneByTenantId(result.booking.id, tenantId);
+    void this.notificationsService.sendBookingLifecycleNotifications(
+      hydrated,
+      'BOOKING_RESCHEDULED',
+    );
+    return hydrated;
   }
 
   private async createBookingForTenant(
@@ -1097,7 +1409,18 @@ export class BookingsService {
     dto: BookingCreationDtoLike,
     options: CreateBookingOptions,
   ): Promise<Booking> {
+    await this.billingService?.assertWithinLimit(tenantId, 'monthly_bookings');
     const serviceIds = this.uniqueIds(dto.service_ids);
+    const location = dto.location_id
+      ? await this.dataSource
+          .getRepository(Location)
+          .findOneBy({ id: dto.location_id, tenant_id: tenantId, is_active: true })
+      : await this.dataSource
+          .getRepository(Location)
+          .findOneBy({ tenant_id: tenantId, is_primary: true, is_active: true });
+    if (!location) throw new BadRequestException('Selecciona una sucursal activa.');
+    if (options.source === 'WEB' && !location.is_public)
+      throw new NotFoundException('La sucursal no está disponible para reservas públicas.');
     if (serviceIds.length > 1) {
       throw new BadRequestException('Solo se permite un servicio por cita');
     }
@@ -1111,6 +1434,20 @@ export class BookingsService {
 
     const employee = await this.findTenantEmployee(dto.employee_id, tenantId, true);
     this.assertEmployeeOffersAllServices(employee, serviceIds);
+    const [employeeAtLocation, serviceAtLocation] = await Promise.all([
+      this.dataSource.query<Array<{ exists: number }>>(
+        `SELECT 1 FROM employee_locations WHERE employee_id=$1::uuid AND location_id=$2::uuid AND is_active=true`,
+        [employee.id, location.id],
+      ),
+      this.dataSource.query<Array<{ exists: number }>>(
+        `SELECT 1 FROM service_locations WHERE service_id=$1::uuid AND location_id=$2::uuid AND is_active=true`,
+        [selectedService.id, location.id],
+      ),
+    ]);
+    if (!employeeAtLocation.length)
+      throw new BadRequestException('El profesional no está asignado a esta sucursal.');
+    if (!serviceAtLocation.length)
+      throw new BadRequestException('El servicio no está disponible en esta sucursal.');
 
     const startAt = new Date(dto.start_at_utc);
     if (Number.isNaN(startAt.getTime())) {
@@ -1122,7 +1459,7 @@ export class BookingsService {
     const totalDurationMinutes = this.getTotalDurationMinutes(selectedServices);
     const bufferBeforeMinutes = this.getTotalBufferBeforeMinutes(selectedServices);
     const bufferAfterMinutes = this.getTotalBufferAfterMinutes(selectedServices);
-    const currency = selectedServices[0]?.currency ?? 'USD';
+
     const endAt = new Date(startAt.getTime() + totalDurationMinutes * 60 * 1000);
     let busyStartAt = new Date(startAt.getTime() - bufferBeforeMinutes * 60 * 1000);
     let busyEndAt = new Date(endAt.getTime() + bufferAfterMinutes * 60 * 1000);
@@ -1154,6 +1491,7 @@ export class BookingsService {
       const localDate = formatDateInTimeZone(startAt, timezone);
       const availability = await this.computeAvailability({
         tenantId,
+        locationId: location.id,
         employeeId: employee.id,
         serviceIds,
         date: localDate,
@@ -1178,6 +1516,7 @@ export class BookingsService {
     ) {
       await this.assertManualBookingRangeAvailable({
         tenantId,
+        locationId: location.id,
         employeeId: employee.id,
         startAt: persistedStartAt,
         endAt: persistedEndAt,
@@ -1197,6 +1536,9 @@ export class BookingsService {
     const managementToken = this.generateBookingManagementToken(persistedEndAt);
 
     const transactionResult = await this.dataSource.transaction(async (manager) => {
+      await manager.query('SELECT id FROM billing_accounts WHERE tenant_id=$1::uuid FOR UPDATE', [
+        tenantId,
+      ]);
       if (options.idempotencyKey) {
         await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
           `${tenantId}:${options.idempotencyKey}`,
@@ -1212,6 +1554,44 @@ export class BookingsService {
         }
       }
 
+      await this.billingService?.assertWithinLimit(tenantId, 'monthly_bookings');
+      const currentLocation = await this.requireOperationalLocation(tenantId, location.id);
+      if (options.source === 'WEB' && !currentLocation.is_public)
+        throw new NotFoundException('La sucursal no está disponible para reservas públicas.');
+      if (options.creationMode === 'SLOT') {
+        const fresh = await this.computeAvailability({
+          tenantId,
+          locationId: location.id,
+          employeeId: employee.id,
+          serviceIds,
+          date: formatDateInTimeZone(startAt, timezone),
+          partySize,
+        });
+        if (
+          !fresh.slots.some(
+            (slot) =>
+              slot.start_at_utc.getTime() === persistedStartAt.getTime() &&
+              slot.end_at_utc.getTime() === persistedEndAt.getTime(),
+          )
+        )
+          throw new ConflictException(
+            'La disponibilidad cambió. Actualiza los horarios y vuelve a intentarlo.',
+          );
+      } else if (
+        !options.allowOverlap &&
+        this.shouldValidateManualAvailability(bookingStatus, persistedEndAt)
+      ) {
+        await this.assertManualBookingRangeAvailable({
+          tenantId,
+          locationId: location.id,
+          employeeId: employee.id,
+          startAt: persistedStartAt,
+          endAt: persistedEndAt,
+          busyStartAt,
+          busyEndAt,
+          timezone,
+        });
+      }
       const lockedService = await manager
         .getRepository(Service)
         .createQueryBuilder('service')
@@ -1224,13 +1604,49 @@ export class BookingsService {
         throw new ConflictException('El servicio ya no está disponible.');
       }
       this.assertPartySizeAllowed(lockedService, partySize);
+      const payment = selectPayment(
+        paymentChoices(
+          lockedService,
+          await manager.find(PaymentMethod, { where: { tenant_id: tenantId } }),
+        ),
+        dto,
+      );
+      if (payment.requires_confirmation) {
+        if (options.status && options.status !== 'PENDING' && options.status !== 'CONFIRMED')
+          throw new BadRequestException(
+            'Este método requiere crear la cita pendiente y confirmarla antes de cambiar su estado.',
+          );
+        if (
+          options.creationMode === 'MANUAL' &&
+          !options.allowOverlap &&
+          !this.shouldValidateManualAvailability(bookingStatus, persistedEndAt) &&
+          this.shouldValidateManualAvailability('PENDING', persistedEndAt)
+        )
+          await this.assertManualBookingRangeAvailable({
+            tenantId,
+            locationId: location.id,
+            employeeId: employee.id,
+            startAt: persistedStartAt,
+            endAt: persistedEndAt,
+            busyStartAt,
+            busyEndAt,
+            timezone,
+          });
+        bookingStatus = 'PENDING';
+        shouldRequireActiveEmployee = true;
+      }
       const lockedTotalPrice = calculateLineTotal(
-        lockedService.price,
+        payment.unit_price,
         partySize,
         lockedService.pricing_model ?? 'FLAT',
       );
+      if (Number(lockedTotalPrice) > 99999999.99)
+        throw new BadRequestException('El total supera el importe máximo permitido.');
       if (options.status === undefined && options.creationMode !== 'MANUAL') {
-        bookingStatus = lockedService.requires_confirmation ? 'PENDING' : 'CONFIRMED';
+        bookingStatus =
+          lockedService.requires_confirmation || payment.requires_confirmation
+            ? 'PENDING'
+            : 'CONFIRMED';
         shouldRequireActiveEmployee = true;
       }
 
@@ -1314,6 +1730,7 @@ export class BookingsService {
 
       const created = manager.getRepository(Booking).create({
         tenant_id: tenantId,
+        location_id: location.id,
         idempotency_key: options.idempotencyKey ?? null,
         management_token_hash: managementToken.hash,
         management_token_expires_at: managementToken.expiresAt,
@@ -1331,7 +1748,8 @@ export class BookingsService {
         total_duration_minutes: totalDurationMinutes,
         party_size: partySize,
         total_price: lockedTotalPrice,
-        currency,
+        currency: payment.currency,
+        payment_snapshot: payment,
         customer_name: dto.customer_name.trim(),
         customer_email: dto.customer_email?.trim().toLowerCase() ?? null,
         customer_phone: normalizedCustomerPhone.display,
@@ -1348,12 +1766,12 @@ export class BookingsService {
             duration_minutes_snapshot: service.duration_minutes,
             buffer_before_minutes_snapshot: service.buffer_before_minutes,
             buffer_after_minutes_snapshot: service.buffer_after_minutes,
-            price_snapshot: normalizeMoney(service.price),
+            price_snapshot: payment.unit_price,
             pricing_model_snapshot: service.pricing_model ?? 'FLAT',
-            unit_price_snapshot: normalizeMoney(service.price),
+            unit_price_snapshot: payment.unit_price,
             quantity_snapshot: partySize,
             line_total_snapshot: lockedTotalPrice,
-            currency_snapshot: service.currency,
+            currency_snapshot: payment.currency,
             instructions_snapshot: service.instructions?.trim() || null,
             sort_order: index,
           }),
@@ -1361,34 +1779,39 @@ export class BookingsService {
       });
 
       const saved = await manager.getRepository(Booking).save(created);
+      await this.customersService?.reconcileBooking(saved, undefined, manager);
+      await this.auditService.log(
+        {
+          actor_user_id: options.actorUserId ?? null,
+          tenant_id: tenantId,
+          action: options.creationMode === 'MANUAL' ? 'BOOKING_MANUAL_CREATED' : 'BOOKING_CREATED',
+          entity: 'booking',
+          entity_id: saved.id,
+          metadata: {
+            employee_id: saved.employee_id,
+            service_ids: serviceIds,
+            start_at_utc: saved.start_at_utc.toISOString(),
+            end_at_utc: saved.end_at_utc.toISOString(),
+            status: saved.status,
+            source: saved.source,
+            creation_mode: options.creationMode,
+            allow_overlap: options.allowOverlap ?? false,
+            party_size: saved.party_size,
+          },
+        },
+        manager,
+      );
       return { booking: saved, created: true };
     });
     const booking = transactionResult.booking;
 
-    if (transactionResult.created && options.actorUserId) {
-      await this.auditService.log({
-        actor_user_id: options.actorUserId,
-        tenant_id: tenantId,
-        action: options.creationMode === 'MANUAL' ? 'BOOKING_MANUAL_CREATED' : 'BOOKING_CREATED',
-        entity: 'booking',
-        entity_id: booking.id,
-        metadata: {
-          employee_id: booking.employee_id,
-          service_ids: serviceIds,
-          start_at_utc: booking.start_at_utc.toISOString(),
-          end_at_utc: booking.end_at_utc.toISOString(),
-          status: booking.status,
-          source: booking.source,
-          creation_mode: options.creationMode,
-          allow_overlap: options.allowOverlap ?? false,
-          party_size: booking.party_size,
-        },
-      });
-    }
-
     const hydratedBooking = await this.findOneByTenantId(booking.id, tenantId);
 
-    if (transactionResult.created && options.sendCreateNotifications) {
+    if (
+      transactionResult.created &&
+      options.sendCreateNotifications &&
+      ['PENDING', 'CONFIRMED'].includes(hydratedBooking.status)
+    ) {
       const sendNotificationsPromise = this.notificationsService.sendBookingLifecycleNotifications(
         hydratedBooking,
         'BOOKING_CREATED',
@@ -1475,6 +1898,7 @@ export class BookingsService {
 
   private async assertManualBookingRangeAvailable(input: {
     tenantId: string;
+    locationId: string;
     employeeId: string;
     startAt: Date;
     endAt: Date;
@@ -1482,6 +1906,7 @@ export class BookingsService {
     busyEndAt: Date;
     timezone: string;
   }): Promise<void> {
+    const location = await this.requireOperationalLocation(input.tenantId, input.locationId);
     const localDate = formatDateInTimeZone(input.startAt, input.timezone);
     const localEndDate = formatDateInTimeZone(new Date(input.endAt.getTime() - 1), input.timezone);
 
@@ -1497,6 +1922,7 @@ export class BookingsService {
         where: {
           tenant_id: input.tenantId,
           employee_id: input.employeeId,
+          location_id: input.locationId,
           day_of_week: dayOfWeek,
           is_active: true,
         },
@@ -1506,6 +1932,7 @@ export class BookingsService {
         where: {
           tenant_id: input.tenantId,
           employee_id: input.employeeId,
+          location_id: input.locationId,
           day_of_week: dayOfWeek,
           is_active: true,
         },
@@ -1554,7 +1981,7 @@ export class BookingsService {
       ),
     }));
 
-    const freeIntervals = subtractIntervals(workIntervals, [
+    const freeIntervals = subtractIntervals(intersectOpeningHours(workIntervals, location), [
       ...breakIntervals,
       ...timeOff.map((item) => ({
         start: item.start_at_utc,
@@ -1577,12 +2004,14 @@ export class BookingsService {
 
   private async computeAvailability(input: {
     tenantId: string;
+    locationId: string;
     employeeId: string;
     serviceIds: string[];
     date: string;
     timezone?: string;
     partySize?: number;
     excludeBookingId?: string;
+    contract?: BookingItem;
   }): Promise<{
     employee_id: string;
     date: string;
@@ -1600,7 +2029,24 @@ export class BookingsService {
     }>;
   }> {
     const serviceIds = this.uniqueIds(input.serviceIds);
-    const selectedServices = await this.resolveActiveServices(input.tenantId, serviceIds);
+    const location = await this.requireOperationalLocation(input.tenantId, input.locationId);
+    const selectedServices = (await this.resolveActiveServices(input.tenantId, serviceIds)).map(
+      (service) => this.withBookingContract(service, input.contract),
+    );
+    const [locationServices, locationEmployee] = await Promise.all([
+      this.dataSource.query<Array<{ service_id: string }>>(
+        'SELECT service_id FROM service_locations WHERE location_id = $1 AND service_id = ANY($2::uuid[]) AND is_active = true',
+        [input.locationId, serviceIds],
+      ),
+      this.dataSource.query<Array<{ exists: number }>>(
+        'SELECT 1 FROM employee_locations WHERE location_id = $1 AND employee_id = $2 AND is_active = true',
+        [input.locationId, input.employeeId],
+      ),
+    ]);
+    if (locationServices.length !== serviceIds.length || locationEmployee.length === 0)
+      throw new BadRequestException(
+        'El profesional o los servicios no están disponibles en esta sucursal.',
+      );
     const selectedService = selectedServices[0];
     if (!selectedService) {
       throw new BadRequestException('Debes seleccionar al menos un servicio');
@@ -1611,7 +2057,8 @@ export class BookingsService {
     const employee = await this.findTenantEmployee(input.employeeId, input.tenantId, true);
     this.assertEmployeeOffersAllServices(employee, serviceIds);
 
-    const timezone = input.timezone?.trim() || employee.schedule_timezone || 'UTC';
+    // `date` is an agenda-local date. A display timezone must never reinterpret work hours.
+    const timezone = employee.schedule_timezone || 'UTC';
     this.assertValidTimezone(timezone);
 
     const dayOfWeek = getDayOfWeekFromDateString(input.date);
@@ -1620,6 +2067,7 @@ export class BookingsService {
         where: {
           tenant_id: input.tenantId,
           employee_id: employee.id,
+          location_id: input.locationId,
           day_of_week: dayOfWeek,
           is_active: true,
         },
@@ -1629,6 +2077,7 @@ export class BookingsService {
         where: {
           tenant_id: input.tenantId,
           employee_id: employee.id,
+          location_id: input.locationId,
           day_of_week: dayOfWeek,
           is_active: true,
         },
@@ -1721,7 +2170,10 @@ export class BookingsService {
       })),
     ];
 
-    const freeIntervals = subtractIntervals(workIntervals, busyIntervals);
+    const freeIntervals = subtractIntervals(
+      intersectOpeningHours(workIntervals, location),
+      busyIntervals,
+    );
     const rawOccupiedSlots = generateSlots(
       freeIntervals,
       slotIntervalMinutes,
@@ -1812,6 +2264,7 @@ export class BookingsService {
   }> {
     const availability = await this.computeAvailability({
       tenantId,
+      locationId: query.location_id,
       employeeId: query.employee_id,
       serviceIds: query.service_ids,
       date: query.date,
@@ -1840,6 +2293,7 @@ export class BookingsService {
   private async findEligibleEmployeesByTenantId(
     tenantId: string,
     serviceIdsInput: string[],
+    locationId?: string,
   ): Promise<Employee[]> {
     const serviceIds = this.uniqueIds(serviceIdsInput);
 
@@ -1861,6 +2315,19 @@ export class BookingsService {
         serviceCount: serviceIds.length,
       })
       .getRawMany<{ id: string }>();
+
+    if (locationId) {
+      const assigned = await this.dataSource.query<{ employee_id: string }[]>(
+        'SELECT employee_id FROM employee_locations WHERE location_id = $1 AND is_active = true AND employee_id = ANY($2::uuid[])',
+        [locationId, rawEligible.map((row) => row.id)],
+      );
+      const assignedIds = new Set(assigned.map((row) => row.employee_id));
+      rawEligible.splice(
+        0,
+        rawEligible.length,
+        ...rawEligible.filter((row) => assignedIds.has(row.id)),
+      );
+    }
 
     const eligibleIds = rawEligible.map((row) => row.id);
     if (eligibleIds.length === 0) return [];
@@ -2004,6 +2471,31 @@ export class BookingsService {
     return currentUser.tenant_id;
   }
 
+  private async requireOperationalLocation(
+    tenantId: string,
+    locationId: string,
+    publicOnly = false,
+  ) {
+    const location = await this.dataSource.getRepository(Location).findOneBy({
+      id: locationId,
+      tenant_id: tenantId,
+      is_active: true,
+      ...(publicOnly ? { is_public: true } : {}),
+    });
+    if (!location) throw new NotFoundException('La sucursal no está disponible.');
+    return location;
+  }
+
+  private withBookingContract(service: Service, contract?: BookingItem): Service {
+    if (!contract) return service;
+    return {
+      ...service,
+      duration_minutes: contract.duration_minutes_snapshot,
+      buffer_before_minutes: contract.buffer_before_minutes_snapshot,
+      buffer_after_minutes: contract.buffer_after_minutes_snapshot,
+    };
+  }
+
   private generateBookingManagementToken(referenceEndAt: Date): {
     token: string;
     hash: string;
@@ -2049,6 +2541,12 @@ export class BookingsService {
       throw new NotFoundException('El enlace de gestión no es válido o expiró.');
     }
 
+    const tenant = await this.tenantsRepository.findOneBy({
+      id: booking.tenant_id,
+      is_active: true,
+    });
+    if (!tenant)
+      throw new NotFoundException('El negocio no está disponible para gestionar esta cita.');
     return booking;
   }
 
@@ -2084,6 +2582,12 @@ export class BookingsService {
     if (!tenant || !tenant.is_active) {
       throw new NotFoundException('No se encontró el negocio');
     }
+
+    if (tenant.setup_required && !tenant.setup_completed_at)
+      throw new ForbiddenException(
+        'Este negocio está preparando su agenda. Las reservas aún no están disponibles.',
+      );
+    await this.billingService?.assertPublicBookingAccess(tenant.id);
 
     return tenant;
   }
@@ -2258,6 +2762,7 @@ export class BookingsService {
   private async buildPublicEmployeeWorkingDaysMap(
     tenantId: string,
     employeeIds: string[],
+    locationId?: string,
   ): Promise<Map<string, number[]>> {
     const uniqueEmployeeIds = this.uniqueIds(employeeIds);
     const result = new Map<string, number[]>();
@@ -2270,6 +2775,7 @@ export class BookingsService {
       where: {
         tenant_id: tenantId,
         employee_id: In(uniqueEmployeeIds),
+        ...(locationId ? { location_id: locationId } : {}),
         is_active: true,
       },
       select: {
@@ -2307,6 +2813,7 @@ export class BookingsService {
       party_size: booking.party_size,
       total_price: Number(booking.total_price).toFixed(2),
       currency: booking.currency,
+      payment_snapshot: booking.payment_snapshot ?? null,
       customer_name: booking.customer_name,
       employee: booking.employee ? this.toPublicBookingEmployee(booking.employee) : null,
       items: booking.items.map((item) => ({
@@ -2327,9 +2834,17 @@ export class BookingsService {
   }
 
   private toPublicBookingManagement(booking: Booking): PublicBookingManagement {
+    const canEditDetails = BOOKING_BLOCKING_STATUSES.includes(
+      booking.status as (typeof BOOKING_BLOCKING_STATUSES)[number],
+    );
     return {
       ...this.toPublicBookingConfirmation(booking),
       can_reschedule: ['PENDING', 'CONFIRMED'].includes(booking.status),
+      can_edit_details: canEditDetails,
+      customer_email: booking.customer_email,
+      customer_phone_country_iso2: booking.customer_phone_country_iso2,
+      customer_phone_national_number: booking.customer_phone_national_number,
+      notes: booking.notes,
     };
   }
 }

@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory)] [string]$AssetsBucket,
   [Parameter(Mandatory)] [string]$BackupsBucket,
+  [Parameter(Mandatory)] [string]$DocumentsBucket,
   [string]$Region = 'us-east-1',
   [string]$IamUserName = 'bukky-production-storage',
   [Parameter(Mandatory)] [string]$CredentialOutputPath
@@ -30,6 +31,7 @@ function New-BucketIfMissing([string]$Name) {
 
 New-BucketIfMissing $AssetsBucket
 New-BucketIfMissing $BackupsBucket
+New-BucketIfMissing $DocumentsBucket
 
 aws s3api put-public-access-block --bucket $AssetsBucket --public-access-block-configuration 'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=false,RestrictPublicBuckets=false' | Out-Null
 $assetsPolicy = @{
@@ -55,6 +57,10 @@ $lifecycleFile = Join-Path $env:TEMP 'bukky-backups-lifecycle.json'
 aws s3api put-bucket-lifecycle-configuration --bucket $BackupsBucket --lifecycle-configuration "file://$lifecycleFile" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Failed to configure the backup lifecycle.' }
 
+# Invoice PDFs are private, encrypted and versioned. They are only served after API authorization.
+aws s3api put-public-access-block --bucket $DocumentsBucket --public-access-block-configuration 'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true' | Out-Null
+aws s3api put-bucket-versioning --bucket $DocumentsBucket --versioning-configuration Status=Enabled | Out-Null
+
 $existingUsers = aws iam list-users --query 'Users[].UserName' --output text
 if (-not (($existingUsers -split '\s+') -contains $IamUserName)) {
   aws iam create-user --user-name $IamUserName | Out-Null
@@ -66,7 +72,9 @@ $iamPolicy = @{
     @{ Effect = 'Allow'; Action = @('s3:PutObject','s3:DeleteObject'); Resource = "arn:aws:s3:::$AssetsBucket/*" },
     @{ Effect = 'Allow'; Action = @('s3:ListBucket'); Resource = "arn:aws:s3:::$AssetsBucket" },
     @{ Effect = 'Allow'; Action = @('s3:PutObject'); Resource = "arn:aws:s3:::$BackupsBucket/postgres/*" },
-    @{ Effect = 'Allow'; Action = @('s3:ListBucket'); Resource = "arn:aws:s3:::$BackupsBucket" }
+    @{ Effect = 'Allow'; Action = @('s3:ListBucket'); Resource = "arn:aws:s3:::$BackupsBucket" },
+    @{ Effect = 'Allow'; Action = @('s3:GetObject','s3:PutObject'); Resource = "arn:aws:s3:::$DocumentsBucket/billing/invoices/*" },
+    @{ Effect = 'Allow'; Action = @('s3:ListBucket'); Resource = "arn:aws:s3:::$DocumentsBucket"; Condition = @{ StringLike = @{ 's3:prefix' = 'billing/invoices/*' } } }
   )
 } | ConvertTo-Json -Depth 8 -Compress
 $iamPolicyFile = Join-Path $env:TEMP 'bukky-storage-iam-policy.json'

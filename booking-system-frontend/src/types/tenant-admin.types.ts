@@ -15,6 +15,8 @@ export type TenantAdmin = {
     id: string;
     name: string;
     slug: string;
+    setup_required?: boolean;
+    setup_completed_at?: string | null;
     is_active: boolean;
   } | null;
 };

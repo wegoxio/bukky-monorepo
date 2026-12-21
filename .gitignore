@@ -33,6 +33,8 @@ Thumbs.db
 .eslintcache
 
 # Local automation/runtime folders
+.local/
+.playwright-cli/
 .agents/
 .codex/
 
@@ -43,3 +45,6 @@ BRIEF_TECNICO_WEEGOX_BOOKING.md
 
 # Business pricing draft intentionally kept local
 docs/business-model-and-pricing.es.md
+
+# Private handoff context for Codex/Astra (never commit)
+CODEX_ASTRA_CONTEXT.md

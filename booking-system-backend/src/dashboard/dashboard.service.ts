@@ -71,6 +71,7 @@ export class DashboardService {
       logsLimit,
       tableLimit,
       currency,
+      locationId: query.location_id,
     });
   }
 
@@ -121,9 +122,9 @@ export class DashboardService {
       metrics: [
         {
           key: 'active_tenants',
-          label: 'Negocios activos',
+          label: 'Negocios habilitados',
           value: String(activeTenants),
-          hint: `de ${totalTenants} negocios`,
+          hint: `de ${totalTenants} negocios; incluye altas pendientes`,
           delta: null,
         },
         {
@@ -162,6 +163,7 @@ export class DashboardService {
     logsLimit: number;
     tableLimit: number;
     currency: string;
+    locationId?: string;
   }): Promise<DashboardOverviewResponse> {
     const tenantId = input.currentUser.tenant_id;
     if (!tenantId) {
@@ -188,25 +190,46 @@ export class DashboardService {
       employeesTable,
     ] = await Promise.all([
       this.tenantRepository.findOne({ where: { id: tenantId } }),
-      this.servicesRepository.count({ where: { tenant_id: tenantId } }),
-      this.servicesRepository.count({
-        where: { tenant_id: tenantId, is_active: true },
-      }),
-      this.employeesRepository.count({ where: { tenant_id: tenantId } }),
-      this.employeesRepository.count({
-        where: { tenant_id: tenantId, is_active: true },
-      }),
-      this.countBookingsInRange(todayStart, tomorrowStart, tenantId),
-      this.getPeriodSummary(currentMonthStart, nextMonthStart, tenantId, input.currency),
-      this.getPeriodSummary(previousMonthStart, currentMonthStart, tenantId, input.currency),
-      this.getChart(input.months, tenantId, input.currency),
-      this.getRecentLogs(input.logsLimit, tenantId),
+      input.locationId
+        ? this.countLocationAssignments('service_locations', input.locationId, false)
+        : this.servicesRepository.count({ where: { tenant_id: tenantId } }),
+      input.locationId
+        ? this.countLocationAssignments('service_locations', input.locationId, true)
+        : this.servicesRepository.count({
+            where: { tenant_id: tenantId, is_active: true },
+          }),
+      input.locationId
+        ? this.countLocationAssignments('employee_locations', input.locationId, false)
+        : this.employeesRepository.count({ where: { tenant_id: tenantId } }),
+      input.locationId
+        ? this.countLocationAssignments('employee_locations', input.locationId, true)
+        : this.employeesRepository.count({
+            where: { tenant_id: tenantId, is_active: true },
+          }),
+      this.countBookingsInRange(todayStart, tomorrowStart, tenantId, input.locationId),
+      this.getPeriodSummary(
+        currentMonthStart,
+        nextMonthStart,
+        tenantId,
+        input.currency,
+        input.locationId,
+      ),
+      this.getPeriodSummary(
+        previousMonthStart,
+        currentMonthStart,
+        tenantId,
+        input.currency,
+        input.locationId,
+      ),
+      this.getChart(input.months, tenantId, input.currency, input.locationId),
+      this.getRecentLogs(input.logsLimit, tenantId, input.locationId),
       this.getTenantEmployeesTable(
         tenantId,
         input.tableLimit,
         currentMonthStart,
         nextMonthStart,
         input.currency,
+        input.locationId,
       ),
     ]);
 
@@ -270,6 +293,7 @@ export class DashboardService {
     endAt: Date,
     tenantId?: string,
     currency = 'USD',
+    locationId?: string,
   ): Promise<PeriodSummary> {
     const qb = this.bookingsRepository
       .createQueryBuilder('booking')
@@ -288,6 +312,7 @@ export class DashboardService {
     if (tenantId) {
       qb.andWhere('booking.tenant_id = :tenantId', { tenantId });
     }
+    if (locationId) qb.andWhere('booking.location_id = :locationId', { locationId });
 
     const summary = await qb.getRawOne<{
       bookings_count: string;
@@ -355,6 +380,7 @@ export class DashboardService {
     months: number,
     tenantId?: string,
     currency = 'USD',
+    locationId?: string,
   ): Promise<DashboardChartPoint[]> {
     const monthStarts = this.buildMonthStarts(months);
     const rangeStart = monthStarts[0];
@@ -384,6 +410,7 @@ export class DashboardService {
     if (tenantId) {
       qb.andWhere('booking.tenant_id = :tenantId', { tenantId });
     }
+    if (locationId) qb.andWhere('booking.location_id = :locationId', { locationId });
 
     const rows = await qb.getRawMany<{
       month_key: string;
@@ -408,7 +435,11 @@ export class DashboardService {
     });
   }
 
-  private async getRecentLogs(limit: number, tenantId?: string): Promise<DashboardRecentLog[]> {
+  private async getRecentLogs(
+    limit: number,
+    tenantId?: string,
+    locationId?: string,
+  ): Promise<DashboardRecentLog[]> {
     const qb = this.auditLogsRepository
       .createQueryBuilder('audit')
       .leftJoin('audit.actor', 'actor')
@@ -428,6 +459,7 @@ export class DashboardService {
     if (tenantId) {
       qb.where('audit.tenant_id = :tenantId', { tenantId });
     }
+    if (locationId) qb.andWhere('audit.location_id = :locationId', { locationId });
 
     const rows = await qb.getRawMany<{
       id: string;
@@ -485,6 +517,10 @@ export class DashboardService {
       .addSelect('tenant.name', 'tenant_name')
       .addSelect('tenant.slug', 'tenant_slug')
       .addSelect('tenant.is_active', 'tenant_is_active')
+      .addSelect(
+        '(tenant.setup_required AND tenant.setup_completed_at IS NULL)',
+        'tenant_setup_pending',
+      )
       .addSelect('COALESCE(booking_agg.bookings_count, 0)::int', 'bookings_count')
       .addSelect('COALESCE(booking_agg.revenue_sum, 0)::numeric', 'revenue_sum')
       .setParameters({
@@ -501,6 +537,7 @@ export class DashboardService {
         tenant_name: string;
         tenant_slug: string;
         tenant_is_active: boolean | string;
+        tenant_setup_pending: boolean | string;
         bookings_count: string;
         revenue_sum: string;
       }>();
@@ -589,6 +626,7 @@ export class DashboardService {
         tenant_slug: tenant.tenant_slug,
         tenant_logo_url: tenantLogoByTenant.get(tenant.tenant_id) ?? null,
         tenant_is_active: this.toBoolean(tenant.tenant_is_active),
+        tenant_setup_pending: this.toBoolean(tenant.tenant_setup_pending),
         primary_admin_name: admin?.name ?? null,
         primary_admin_email: admin?.email ?? null,
         tenant_admins_count: tenantAdminsCountByTenant.get(tenant.tenant_id) ?? 0,
@@ -631,6 +669,7 @@ export class DashboardService {
     monthStart: Date,
     nextMonthStart: Date,
     currency: string,
+    locationId?: string,
   ): Promise<DashboardEmployeeTableRow[]> {
     const rows = await this.employeesRepository
       .createQueryBuilder('employee')
@@ -657,6 +696,12 @@ export class DashboardService {
         'last_booking_at',
       )
       .where('employee.tenant_id = :tenantId', { tenantId })
+      .andWhere(
+        locationId
+          ? 'EXISTS (SELECT 1 FROM employee_locations el WHERE el.employee_id=employee.id AND el.location_id=:locationId AND el.is_active=true)'
+          : '1=1',
+        { locationId },
+      )
       .setParameters({
         monthStart,
         nextMonthStart,
@@ -791,6 +836,7 @@ export class DashboardService {
     startAt: Date,
     endAt: Date,
     tenantId?: string,
+    locationId?: string,
   ): Promise<number> {
     const qb = this.bookingsRepository
       .createQueryBuilder('booking')
@@ -803,8 +849,21 @@ export class DashboardService {
     if (tenantId) {
       qb.andWhere('booking.tenant_id = :tenantId', { tenantId });
     }
+    if (locationId) qb.andWhere('booking.location_id = :locationId', { locationId });
 
     const result = await qb.getRawOne<{ count: string }>();
     return this.toNumber(result?.count);
+  }
+
+  private async countLocationAssignments(
+    table: 'service_locations' | 'employee_locations',
+    locationId: string,
+    activeOnly: boolean,
+  ): Promise<number> {
+    const rows = await this.bookingsRepository.manager.query<Array<{ count: number }>>(
+      `SELECT COUNT(*)::int AS count FROM ${table} WHERE location_id=$1${activeOnly ? ' AND is_active=true' : ''}`,
+      [locationId],
+    );
+    return this.toNumber(rows[0]?.count);
   }
 }

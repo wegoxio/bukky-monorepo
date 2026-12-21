@@ -24,6 +24,7 @@ import { CreateManualBookingDto } from './dto/create-manual-booking.dto';
 import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
 import { UpdateBookingStatusDto } from './dto/update-booking-status.dto';
 import { RescheduleBookingDto } from './dto/reschedule-booking.dto';
+import { EmployeeScheduleQueryDto } from './dto/employee-schedule-query.dto';
 import type { CurrentJwtUser } from '../auth/types';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
@@ -63,9 +64,10 @@ export class BookingsController {
   @Get('employees/:employeeId/schedule')
   getEmployeeSchedule(
     @Param('employeeId') employeeId: string,
+    @Query() query: EmployeeScheduleQueryDto,
     @CurrentUser() currentUser: CurrentJwtUser,
   ) {
-    return this.bookingsService.getEmployeeSchedule(employeeId, currentUser);
+    return this.bookingsService.getEmployeeSchedule(employeeId, currentUser, query.location_id);
   }
 
   @Post('employees/:employeeId/time-off')
@@ -97,6 +99,7 @@ export class BookingsController {
   }
 
   @Get()
+  @Roles('TENANT_ADMIN', 'SUPER_ADMIN')
   list(@Query() query: ListBookingsQueryDto, @CurrentUser() currentUser: CurrentJwtUser) {
     return this.bookingsService.listBookings(query, currentUser);
   }

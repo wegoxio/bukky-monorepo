@@ -1,4 +1,7 @@
 'use client';
+import { PaymentDetails } from '@/modules/payments/PaymentSelector';
+import PaymentSelector from '@/modules/payments/PaymentSelector';
+import { paymentPayload, paymentKey, type PaymentSnapshot } from '@/types/payment.types';
 
 import { bookingsService } from '@/modules/bookings/services/bookings.service';
 import { validateOptionalPhoneValue } from '@/modules/phone/utils/phone';
@@ -26,7 +29,17 @@ import type {
   PublicBookingService,
 } from '@/types/booking.types';
 import type { TenantSettingsRecord } from '@/types/tenant-settings.types';
-import { CheckCircle2, ChevronLeft, ChevronRight, Clock3, Scissors, UserRound } from 'lucide-react';
+import {
+  CalendarDays,
+  MapPin,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Scissors,
+  UserRound,
+} from 'lucide-react';
+import ServiceVisual from '@/modules/services/components/ServiceVisual';
 import Image from 'next/image';
 import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,7 +47,19 @@ import { toast } from 'react-hot-toast';
 import { ApiError } from '@/modules/http/services/api';
 import { calculateEstimatedTotal } from '@/modules/bookings/utils/money';
 
-type BookingStep = 'services' | 'employee' | 'datetime' | 'customer' | 'done';
+type BookingStep = 'location' | 'services' | 'employee' | 'datetime' | 'customer' | 'done';
+type PublicLocation = {
+  id: string;
+  name: string;
+  address_line: string;
+  city?: string | null;
+  timezone: string;
+  phone?: string | null;
+  arrival_instructions?: string | null;
+  latitude: string;
+  longitude: string;
+  is_primary: boolean;
+};
 
 type CustomerFormState = {
   customer_name: string;
@@ -48,7 +73,14 @@ type TenantPublicBookingFlowProps = {
   tenantSlug: string;
 };
 
-const STEP_ORDER: BookingStep[] = ['services', 'employee', 'datetime', 'customer', 'done'];
+const STEP_ORDER: BookingStep[] = [
+  'location',
+  'services',
+  'employee',
+  'datetime',
+  'customer',
+  'done',
+];
 
 const INITIAL_CUSTOMER_FORM: CustomerFormState = {
   customer_name: '',
@@ -156,8 +188,10 @@ function toBusinessNameFromSlug(slug: string) {
 
 function getStepTitle(step: BookingStep) {
   switch (step) {
+    case 'location':
+      return 'Paso 1: Selecciona la sucursal';
     case 'services':
-      return 'Paso 1: Selecciona servicios';
+      return 'Paso 2: Selecciona servicios';
     case 'employee':
       return 'Paso 2: Selecciona profesional';
     case 'datetime':
@@ -179,8 +213,11 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
   const idempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const isTurnstileEnabled = TURNSTILE_SITE_KEY.length > 0;
   const [services, setServices] = useState<PublicBookingService[]>([]);
+  const [locations, setLocations] = useState<PublicLocation[]>([]);
+  const [selectedLocationId, setSelectedLocationId] = useState('');
   const [businessSettings, setBusinessSettings] = useState<TenantSettingsRecord | null>(null);
   const [eligibleEmployees, setEligibleEmployees] = useState<PublicBookingEmployee[]>([]);
+  const [paymentChoice, setPaymentChoice] = useState<PaymentSnapshot | null>(null);
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [partySize, setPartySize] = useState(1);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
@@ -192,7 +229,7 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
   const [customerForm, setCustomerForm] = useState<CustomerFormState>(INITIAL_CUSTOMER_FORM);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaRefreshKey, setCaptchaRefreshKey] = useState(0);
-  const [currentStep, setCurrentStep] = useState<BookingStep>('services');
+  const [currentStep, setCurrentStep] = useState<BookingStep>('location');
   const [createdBooking, setCreatedBooking] = useState<PublicBookingConfirmation | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -274,27 +311,42 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
     [slots, selectedSlotStart],
   );
 
+  const paymentChoices = selectedService?.payment_choices ?? [];
+  const payment =
+    paymentChoices.find((c) => paymentChoice && paymentKey(c) === paymentKey(paymentChoice)) ??
+    (paymentChoices.length === 1 ? paymentChoices[0] : null);
   const totalPrice = selectedService
-    ? calculateEstimatedTotal(selectedService.price, partySize, selectedService.pricing_model)
+    ? calculateEstimatedTotal(
+        payment?.unit_price ?? selectedService.price,
+        partySize,
+        selectedService.pricing_model,
+      )
     : '0.00';
 
   const loadMeta = useCallback(async () => {
     setIsLoadingMeta(true);
     setErrorMessage('');
 
-    const [servicesResult, settingsResult] = await Promise.allSettled([
-      bookingsService.findPublicServices(tenantSlug),
+    const [locationsResult, settingsResult] = await Promise.allSettled([
+      bookingsService.findPublicLocations(tenantSlug),
       tenantSettingsService.findPublicByBusinessSlug(tenantSlug),
     ]);
 
-    if (servicesResult.status === 'fulfilled') {
-      setServices(servicesResult.value);
+    if (locationsResult.status === 'fulfilled') {
+      setLocations(locationsResult.value);
+      setSelectedLocationId(
+        (current) =>
+          current ||
+          locationsResult.value.find((item) => item.is_primary)?.id ||
+          locationsResult.value[0]?.id ||
+          '',
+      );
     } else {
-      setServices([]);
+      setLocations([]);
       setErrorMessage(
-        servicesResult.reason instanceof Error
-          ? servicesResult.reason.message
-          : 'No se pudieron cargar servicios.',
+        locationsResult.reason instanceof Error
+          ? locationsResult.reason.message
+          : 'No se pudieron cargar las sucursales.',
       );
     }
 
@@ -307,8 +359,40 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
     setIsLoadingMeta(false);
   }, [tenantSlug]);
 
+  useEffect(() => {
+    if (!selectedLocationId) {
+      setServices([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await bookingsService.findPublicServices(tenantSlug, selectedLocationId);
+        if (!cancelled) {
+          setServices(data);
+          setSelectedServiceIds([]);
+          setSelectedEmployeeId('');
+          setSlots([]);
+        }
+      } catch (error) {
+        if (!cancelled)
+          setErrorMessage(
+            error instanceof Error ? error.message : 'No se pudieron cargar servicios.',
+          );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedLocationId, tenantSlug]);
+
   const refreshAvailability = useCallback(async () => {
-    if (!selectedEmployeeId || selectedServiceIds.length === 0 || !selectedDate) {
+    if (
+      !selectedLocationId ||
+      !selectedEmployeeId ||
+      selectedServiceIds.length === 0 ||
+      !selectedDate
+    ) {
       setSlots([]);
       setSelectedSlotStart(null);
       setRequiredDurationMinutes(null);
@@ -334,6 +418,7 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
     setErrorMessage('');
     try {
       const availability = await bookingsService.getPublicAvailability(tenantSlug, {
+        location_id: selectedLocationId,
         employee_id: selectedEmployeeId,
         service_ids: selectedServiceIds,
         date: selectedDate,
@@ -366,6 +451,7 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
     selectedEmployeeWorkingDays,
     selectedServiceIds,
     partySize,
+    selectedLocationId,
     tenantSlug,
   ]);
 
@@ -405,15 +491,27 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
         const data = await bookingsService.findPublicEligibleEmployees(
           tenantSlug,
           selectedServiceIds,
+          selectedLocationId,
         );
         if (isCancelled) return;
         setEligibleEmployees(data);
-        if (!data.some((employee) => employee.id === selectedEmployeeId)) {
-          setSelectedEmployeeId('');
-          setSlots([]);
-          setSelectedSlotStart(null);
-          setRequiredDurationMinutes(null);
+        if (data.length === 1) {
+          const employee = data[0];
+          setSelectedEmployeeId(employee.id);
+          setSelectedDate((current) =>
+            isDateAllowedForWorkingDays(current, employee.working_days ?? [])
+              ? current
+              : (getNextAllowedDateFrom(current, employee.working_days ?? []) ?? current),
+          );
+          setCurrentStep((current) => (current === 'employee' ? 'datetime' : current));
+          return;
         }
+        setSelectedEmployeeId((current) =>
+          data.some((employee) => employee.id === current) ? current : '',
+        );
+        setSlots([]);
+        setSelectedSlotStart(null);
+        setRequiredDurationMinutes(null);
       } catch (error) {
         if (isCancelled) return;
         setEligibleEmployees([]);
@@ -434,7 +532,7 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
     return () => {
       isCancelled = true;
     };
-  }, [selectedServiceIds, selectedEmployeeId, tenantSlug]);
+  }, [selectedServiceIds, selectedLocationId, tenantSlug]);
 
   useEffect(() => {
     void refreshAvailability();
@@ -472,17 +570,20 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
     setAvailabilityTimezone(null);
   };
 
+  const stepOrder = STEP_ORDER.filter(
+    (step) => step !== 'employee' || eligibleEmployees.length !== 1,
+  );
   const goNext = () => {
-    const currentIndex = STEP_ORDER.indexOf(currentStep);
-    const nextStep = STEP_ORDER[currentIndex + 1];
+    const currentIndex = stepOrder.indexOf(currentStep);
+    const nextStep = stepOrder[currentIndex + 1];
     if (nextStep && nextStep !== 'done') {
       setCurrentStep(nextStep);
     }
   };
 
   const goBack = () => {
-    const currentIndex = STEP_ORDER.indexOf(currentStep);
-    const prevStep = STEP_ORDER[currentIndex - 1];
+    const currentIndex = stepOrder.indexOf(currentStep);
+    const prevStep = stepOrder[currentIndex - 1];
     if (prevStep && prevStep !== 'done') {
       setCurrentStep(prevStep);
     }
@@ -550,7 +651,9 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
     setErrorMessage('');
     try {
       const payload = {
+        location_id: selectedLocationId,
         employee_id: selectedEmployeeId,
+        ...paymentPayload(payment),
         service_ids: selectedServiceIds,
         start_at_utc: selectedSlotStart,
         party_size: partySize,
@@ -590,7 +693,20 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
       if (isTurnstileEnabled) {
         setCaptchaRefreshKey((prev) => prev + 1);
       }
-      if (error instanceof ApiError && error.status === 409) {
+      if (
+        error instanceof ApiError &&
+        ((error.status === 409 && error.message.includes('precio')) ||
+          (error.status === 400 && error.message.includes('pago')))
+      ) {
+        try {
+          setServices(await bookingsService.findPublicServices(tenantSlug, selectedLocationId));
+        } catch {
+          /* Keep the original error visible if refreshing also fails. */
+        }
+        setPaymentChoice(null);
+        setCurrentStep('services');
+        setErrorMessage(error.message);
+      } else if (error instanceof ApiError && error.status === 409) {
         await refreshAvailability();
         setErrorMessage(
           'Ese horario acaba de ocuparse. Te mostramos los siguientes horarios disponibles para que elijas otro.',
@@ -604,7 +720,7 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
     }
   };
 
-  const stepNumber = STEP_ORDER.indexOf(currentStep) + 1;
+  const stepNumber = stepOrder.indexOf(currentStep) + 1;
 
   if (isLoadingMeta) {
     return (
@@ -650,10 +766,14 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
                   {businessName}
                 </h1>
                 <p className="mt-2 hidden max-w-2xl text-sm text-muted sm:block">
-                  Selecciona servicios, profesional y horario disponible para completar tu cita.
+                  {currentStep === 'done'
+                    ? 'Los detalles de tu visita, en un solo lugar.'
+                    : 'Selecciona servicios y horario disponible para completar tu cita.'}
                 </p>
                 <p className="mt-2 text-xs text-muted sm:hidden">
-                  Elige servicio, profesional y horario.
+                  {currentStep === 'done'
+                    ? 'Los detalles de tu visita.'
+                    : 'Elige servicio y horario.'}
                 </p>
               </div>
             </div>
@@ -667,8 +787,18 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
         </header>
 
         <div className="rounded-[28px] border border-card-border bg-surface-panel p-5 shadow-theme-card">
-          <div className="grid gap-4 xl:grid-cols-[320px_1fr]">
-            <aside className="order-2 hidden rounded-3xl border border-border-soft bg-surface p-4 lg:block xl:order-1">
+          <div
+            className={
+              currentStep === 'done' ? 'mx-auto max-w-3xl' : 'grid gap-4 xl:grid-cols-[320px_1fr]'
+            }
+          >
+            <aside
+              className={
+                currentStep === 'done'
+                  ? 'hidden'
+                  : 'order-2 hidden rounded-3xl border border-border-soft bg-surface p-4 lg:block xl:order-1'
+              }
+            >
               <div className="rounded-2xl border border-border-soft bg-surface-soft p-3">
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
                   Negocio
@@ -753,29 +883,42 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
                   <p className="text-xs text-muted">Total estimado</p>
                   {selectedService?.pricing_model === 'PER_PERSON' ? (
                     <p className="mt-1 text-xs text-muted">
-                      {selectedService.price} {selectedService.currency} por persona
+                      {payment?.unit_price ?? selectedService.price}{' '}
+                      {payment?.currency ?? selectedService.currency} por persona
                     </p>
                   ) : null}
                   <p className="mt-1 text-sm font-semibold text-fg-strong">
-                    {totalPrice} {selectedServices[0]?.currency ?? 'USD'}
+                    {totalPrice} {payment?.currency ?? selectedServices[0]?.currency ?? 'USD'}
                   </p>
                 </div>
               </div>
             </aside>
 
             <div className="order-1 rounded-3xl border border-border-soft bg-surface p-4 xl:order-2">
-              <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                className={
+                  currentStep === 'done'
+                    ? 'hidden'
+                    : 'mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'
+                }
+              >
                 <h3 className="text-lg font-semibold text-fg-strong">
                   {getStepTitle(currentStep)}
                 </h3>
                 {currentStep !== 'done' ? (
                   <span className="rounded-full bg-surface-warning-soft px-3 py-1 text-xs font-medium text-warning">
-                    Paso {stepNumber}/4
+                    Paso {stepNumber}/{stepOrder.length - 1}
                   </span>
                 ) : null}
               </div>
 
-              <div className="mb-4 rounded-2xl border border-border-soft bg-surface-soft px-3 py-3 lg:hidden">
+              <div
+                className={
+                  currentStep === 'done'
+                    ? 'hidden'
+                    : 'mb-4 rounded-2xl border border-border-soft bg-surface-soft px-3 py-3 lg:hidden'
+                }
+              >
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
                   Resumen rapido
                 </p>
@@ -805,13 +948,54 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
 
               {errorMessage ? <p className="mb-4 text-sm text-danger">{errorMessage}</p> : null}
 
-              {activeServices.length === 0 ? (
+              {locations.length === 0 ||
+              (currentStep !== 'location' && activeServices.length === 0) ? (
                 <p className="rounded-2xl border border-border-soft bg-surface-soft px-3 py-3 text-sm text-muted">
                   Este negocio todavía no puede recibir reservas porque no tiene servicios públicos
                   activos con profesionales disponibles.
                 </p>
               ) : (
                 <div key={currentStep} className="booking-step-enter space-y-4">
+                  {currentStep === 'location' ? (
+                    <>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {locations.map((location) => (
+                          <button
+                            key={location.id}
+                            type="button"
+                            onClick={() => setSelectedLocationId(location.id)}
+                            className={`rounded-2xl border p-4 text-left transition ${selectedLocationId === location.id ? 'border-accent bg-surface-warning-soft' : 'border-border-soft bg-surface hover:border-border'}`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <p className="font-semibold text-fg-strong">{location.name}</p>
+                                <p className="mt-1 text-sm text-muted">{location.address_line}</p>
+                                {location.phone ? (
+                                  <p className="mt-2 text-xs text-muted">{location.phone}</p>
+                                ) : null}
+                              </div>
+                              {location.is_primary ? (
+                                <span className="rounded-full bg-accent-soft px-2 py-1 text-[11px] text-accent">
+                                  Principal
+                                </span>
+                              ) : null}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={!selectedLocationId}
+                          onClick={goNext}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-text disabled:opacity-60"
+                        >
+                          Continuar
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </>
+                  ) : null}
                   {currentStep === 'services' ? (
                     <>
                       <div className="grid gap-2 sm:grid-cols-2">
@@ -828,9 +1012,16 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
                                   : 'border-border-soft bg-surface hover:border-border'
                               }`}
                             >
+                              <ServiceVisual
+                                name={service.name}
+                                imageUrl={service.image_url}
+                                iconName={service.icon_name}
+                                className="mb-3 h-24 w-full rounded-xl"
+                              />
                               <p className="text-sm font-semibold text-fg-strong">{service.name}</p>
                               <p className="mt-1 text-xs text-muted">
-                                {service.duration_minutes} min - {service.price} {service.currency}
+                                {service.duration_minutes} min · Precio base: {service.price}{' '}
+                                {service.currency}
                               </p>
                               <div className="mt-2 flex flex-wrap gap-1.5">
                                 <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] text-fg-secondary">
@@ -859,6 +1050,13 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
                           );
                         })}
                       </div>
+                      {selectedService && (
+                        <PaymentSelector
+                          choices={paymentChoices}
+                          value={payment}
+                          onChange={setPaymentChoice}
+                        />
+                      )}
                       {selectedService ? (
                         <label className="block max-w-xs space-y-1.5">
                           <span className="text-xs font-medium text-fg-label">Personas</span>
@@ -881,7 +1079,9 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
                       <div className="flex justify-end">
                         <button
                           type="button"
-                          disabled={selectedServiceIds.length === 0}
+                          disabled={
+                            selectedServiceIds.length === 0 || !payment || isLoadingEmployees
+                          }
                           onClick={goNext}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-text shadow-theme-accent disabled:opacity-60"
                         >
@@ -986,8 +1186,10 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
                           <p className="text-sm text-muted">Calculando disponibilidad...</p>
                         ) : slots.length === 0 ? (
                           <p className="rounded-2xl border border-border-soft bg-surface-soft px-3 py-3 text-sm text-muted">
-                            No hay disponibilidad para la fecha seleccionada. Prueba con otro día o
-                            vuelve al paso anterior para elegir otro profesional.
+                            No hay disponibilidad para la fecha seleccionada. Prueba con otro día.
+                            {eligibleEmployees.length > 1
+                              ? ' También puedes volver al paso anterior para elegir otro profesional.'
+                              : ''}
                           </p>
                         ) : (
                           <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
@@ -1151,52 +1353,90 @@ export default function TenantPublicBookingFlow({ tenantSlug }: TenantPublicBook
                     </>
                   ) : null}
 
-                  {currentStep === 'done' ? (
-                    <div className="rounded-2xl border border-border-success bg-surface-success p-4">
-                      <div className="flex items-start gap-3">
-                        <CheckCircle2 className="mt-0.5 h-5 w-5 text-success" />
-                        <div>
-                          <p className="font-semibold text-success">
-                            {createdBooking?.status === 'PENDING'
-                              ? 'Solicitud recibida'
-                              : 'Reserva confirmada'}
+                  {currentStep === 'done' && createdBooking ? (
+                    <div className="space-y-7" role="status">
+                      <div className="text-center">
+                        <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-surface-success text-success">
+                          {createdBooking.status === 'PENDING' ? (
+                            <Clock3 size={30} />
+                          ) : (
+                            <CheckCircle2 size={30} />
+                          )}
+                        </span>
+                        <h2 className="text-2xl font-semibold text-fg-strong">
+                          {createdBooking.status === 'PENDING'
+                            ? 'Tu solicitud está recibida'
+                            : 'Tu cita está confirmada'}
+                        </h2>
+                        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted">
+                          {createdBooking.status === 'PENDING'
+                            ? 'El negocio revisará tu solicitud y deberá confirmarla antes de tu visita.'
+                            : 'Gracias, ' +
+                              createdBooking.customer_name +
+                              '. Estos son los detalles de tu próxima visita.'}
+                        </p>
+                      </div>
+                      <div className="divide-y divide-border-soft rounded-2xl border border-border-soft bg-surface">
+                        <div className="flex gap-3 p-5">
+                          <CalendarDays size={22} className="shrink-0 text-accent" />
+                          <div>
+                            <p className="font-semibold">
+                              {formatSlotDate(createdBooking.start_at_utc, availabilityTimezone)} ·{' '}
+                              {formatSlotTime(createdBooking.start_at_utc, availabilityTimezone)}
+                            </p>
+                            <p className="mt-1 text-sm text-muted">
+                              {createdBooking.total_duration_minutes} min ·{' '}
+                              {(availabilityTimezone ?? 'UTC').replaceAll('_', ' ')}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex gap-3 p-5">
+                          <MapPin size={22} className="shrink-0 text-accent" />
+                          <div>
+                            <p className="font-semibold">
+                              {locations.find((l) => l.id === selectedLocationId)?.name ??
+                                businessName}
+                            </p>
+                            <p className="mt-1 text-sm text-muted">
+                              {locations.find((l) => l.id === selectedLocationId)?.address_line}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="p-5">
+                          <p className="font-medium">
+                            {selectedServices.map((s) => s.name).join(', ')}
                           </p>
-                          <p className="mt-1 text-sm text-fg-secondary">
-                            {createdBooking
-                              ? `${createdBooking.customer_name} con ${createdBooking.employee?.name ?? 'profesional'}`
-                              : 'Reserva creada'}
+                          <p className="mt-1 text-sm text-muted">
+                            Con {createdBooking.employee?.name ?? 'tu profesional'} ·{' '}
+                            {createdBooking.party_size}{' '}
+                            {createdBooking.party_size === 1 ? 'persona' : 'personas'}
                           </p>
-                          {createdBooking ? (
-                            <div className="mt-1 space-y-1 text-sm text-fg-secondary">
-                              <p>
-                                {formatSlotDate(createdBooking.start_at_utc, availabilityTimezone)}{' '}
-                                -{' '}
-                                {formatSlotTime(createdBooking.start_at_utc, availabilityTimezone)}
-                              </p>
-                              <p>
-                                {createdBooking.party_size}{' '}
-                                {createdBooking.party_size === 1 ? 'persona' : 'personas'} ·{' '}
-                                {createdBooking.total_price} {createdBooking.currency}
-                              </p>
-                              <p>
-                                {createdBooking.status === 'PENDING'
-                                  ? 'El negocio debe confirmar la solicitud.'
-                                  : 'La reserva está confirmada.'}
-                              </p>
-                            </div>
-                          ) : null}
+                        </div>
+                        <div className="flex items-center justify-between gap-4 p-5">
+                          <span className="text-muted">Total de la reserva</span>
+                          <strong className="text-xl tabular-nums">
+                            {new Intl.NumberFormat('es', {
+                              style: 'currency',
+                              currency: createdBooking.currency,
+                              currencyDisplay: 'code',
+                            }).format(Number(createdBooking.total_price))}
+                          </strong>
                         </div>
                       </div>
-                      <div className="mt-4 flex justify-end">
-                        <div className="flex flex-wrap justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={resetFlow}
-                            className="rounded-xl border border-border-strong bg-surface px-4 py-2 text-sm font-medium text-neutral"
-                          >
-                            Crear otra reserva
-                          </button>
-                        </div>
+                      {createdBooking.payment_snapshot && (
+                        <section>
+                          <h3 className="mb-3 text-lg font-semibold">Cómo pagar tu cita</h3>
+                          <PaymentDetails value={createdBooking.payment_snapshot} />
+                        </section>
+                      )}
+                      <div className="flex justify-center border-t border-border-soft pt-5">
+                        <button
+                          type="button"
+                          onClick={resetFlow}
+                          className="rounded-xl border border-border bg-surface px-5 py-3 text-sm font-medium"
+                        >
+                          Crear otra reserva
+                        </button>
                       </div>
                     </div>
                   ) : null}

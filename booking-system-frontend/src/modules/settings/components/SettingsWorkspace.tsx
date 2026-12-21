@@ -5,6 +5,10 @@ import SecuritySettingsPanel from '@/modules/settings/components/SecuritySetting
 import TenantSettingsPanel from '@/modules/settings/components/TenantSettingsPanel';
 import { Building2, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useEffect } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { useCanConfigure } from '@/context/ProductAccessContext';
+import { billingService } from '@/modules/billing/services/billing.service';
 
 type SettingsSection = 'general' | 'builder' | 'security';
 
@@ -37,7 +41,19 @@ const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
 ];
 
 export default function SettingsWorkspace() {
+  const { token, user } = useAuth();
+  const canConfigure = useCanConfigure();
   const [activeSection, setActiveSection] = useState<SettingsSection>('general');
+  const [brandingIncluded, setBrandingIncluded] = useState(true);
+  useEffect(() => {
+    if (!token || user?.role !== 'TENANT_ADMIN') return;
+    billingService
+      .getMine(token)
+      .then((billing) =>
+        setBrandingIncluded(Boolean(billing.subscription?.features_snapshot.full_branding)),
+      )
+      .catch(() => setBrandingIncluded(false));
+  }, [token, user?.role]);
   const activeItem =
     SETTINGS_NAV_ITEMS.find((item) => item.id === activeSection) ?? SETTINGS_NAV_ITEMS[0];
 
@@ -107,9 +123,32 @@ export default function SettingsWorkspace() {
         data-tour="settings-active-section"
         className="min-w-0 animate-[settingsFadeIn_260ms_ease-out]"
       >
-        {activeSection === 'general' ? <BusinessGeneralSettingsPanel /> : null}
+        {activeSection === 'general' ? (
+          <fieldset disabled={!canConfigure}>
+            <BusinessGeneralSettingsPanel />
+          </fieldset>
+        ) : null}
 
-        {activeSection === 'builder' ? <TenantSettingsPanel /> : null}
+        {activeSection === 'builder' && brandingIncluded ? (
+          <fieldset disabled={!canConfigure}>
+            <TenantSettingsPanel />
+          </fieldset>
+        ) : null}
+        {activeSection === 'builder' && !brandingIncluded ? (
+          <div className="rounded-[28px] border border-warning bg-card p-8 text-center shadow-theme-card">
+            <Sparkles className="mx-auto h-10 w-10 text-accent" />
+            <h3 className="mt-4 text-2xl font-semibold">Identidad visual completa</h3>
+            <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
+              La edición de colores, marca, logo y favicon requiere un plan con branding completo.
+            </p>
+            <a
+              href="/billing"
+              className="mt-5 inline-flex rounded-xl bg-accent px-5 py-3 font-semibold text-accent-text"
+            >
+              Ver planes
+            </a>
+          </div>
+        ) : null}
 
         {activeSection === 'security' ? <SecuritySettingsPanel /> : null}
       </div>

@@ -49,6 +49,12 @@ export const servicesService = {
     });
   },
 
+  uploadImage: async (id: string, file: File, token: string): Promise<Service> => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiFetch<Service>(`/services/${id}/image`, { method: 'POST', token, body });
+  },
+
   toggleStatus: async (
     id: string,
     payload: ToggleServiceStatusPayload,

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  forwardRef,
   Get,
   MaxFileSizeValidator,
   Param,
@@ -11,6 +12,7 @@ import {
   Patch,
   Post,
   UploadedFile,
+  Inject,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
@@ -24,6 +26,7 @@ import { UpdateTenantSettingsDto } from './dto/update-tenant-settings.dto';
 import { TenantSettingsService } from './tenant-settings.service';
 import { ALLOWED_IMAGE_MIME_TYPES, TenantSettingsAssetType } from './tenant-settings.constants';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { BillingService } from '../billing/billing.service';
 
 const MAX_ASSET_SIZE_BYTES = 2 * 1024 * 1024;
 const imageAssetUploadOptions = {
@@ -64,7 +67,11 @@ type UploadedAssetFile = {
 @Controller('tenant-settings')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class TenantSettingsController {
-  constructor(private readonly tenantSettingsService: TenantSettingsService) {}
+  constructor(
+    private readonly tenantSettingsService: TenantSettingsService,
+    @Inject(forwardRef(() => BillingService))
+    private readonly billingService: BillingService,
+  ) {}
 
   @Get('platform/me')
   @Roles('SUPER_ADMIN')
@@ -118,7 +125,13 @@ export class TenantSettingsController {
 
   @Patch('me')
   @Roles('TENANT_ADMIN')
-  updateMine(@Body() dto: UpdateTenantSettingsDto, @CurrentUser() currentUser: CurrentJwtUser) {
+  async updateMine(
+    @Body() dto: UpdateTenantSettingsDto,
+    @CurrentUser() currentUser: CurrentJwtUser,
+  ) {
+    if (currentUser.tenant_id && this.requiresFullBranding(dto)) {
+      await this.billingService.assertFeature(currentUser.tenant_id, 'full_branding');
+    }
     return this.tenantSettingsService.updateMine(dto, currentUser);
   }
 
@@ -139,7 +152,7 @@ export class TenantSettingsController {
     },
   })
   @UseInterceptors(FileInterceptor('file', imageAssetUploadOptions))
-  uploadMineAsset(
+  async uploadMineAsset(
     @Param('assetType', new ParseEnumPipe(TenantSettingsAssetType))
     assetType: TenantSettingsAssetType,
     @UploadedFile(
@@ -151,7 +164,20 @@ export class TenantSettingsController {
     file: UploadedAssetFile,
     @CurrentUser() currentUser: CurrentJwtUser,
   ) {
+    if (currentUser.tenant_id) {
+      await this.billingService.assertFeature(currentUser.tenant_id, 'full_branding');
+    }
     return this.tenantSettingsService.uploadMineAsset(assetType, file, currentUser);
+  }
+
+  private requiresFullBranding(dto: UpdateTenantSettingsDto): boolean {
+    return Boolean(
+      dto.branding ||
+      dto.themeMode === 'ADVANCED' ||
+      dto.themeOverrides ||
+      dto.theme?.secondary ||
+      dto.theme?.tertiary,
+    );
   }
 
   @Get(':tenantId')

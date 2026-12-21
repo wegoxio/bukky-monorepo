@@ -1,3 +1,4 @@
+import type { PaymentSnapshot } from '../payment-methods/payment-method.entity';
 export type PublicBookingEmployee = {
   id: string;
   name: string;
@@ -6,10 +7,13 @@ export type PublicBookingEmployee = {
 };
 
 export type PublicBookingService = {
+  payment_choices: PaymentSnapshot[];
   id: string;
   name: string;
   description: string | null;
   instructions: string | null;
+  image_url: string | null;
+  icon_name: string | null;
   duration_minutes: number;
   capacity: number;
   min_capacity: number;
@@ -41,6 +45,7 @@ export type PublicBookingItem = {
 };
 
 export type PublicBookingConfirmation = {
+  payment_snapshot: PaymentSnapshot | null;
   id: string;
   status: string;
   start_at_utc: string;
@@ -56,4 +61,9 @@ export type PublicBookingConfirmation = {
 
 export type PublicBookingManagement = PublicBookingConfirmation & {
   can_reschedule: boolean;
+  can_edit_details: boolean;
+  customer_email: string | null;
+  customer_phone_country_iso2: string | null;
+  customer_phone_national_number: string | null;
+  notes: string | null;
 };

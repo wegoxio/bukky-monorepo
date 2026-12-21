@@ -1,7 +1,9 @@
+import { useCanConfigure } from '@/context/ProductAccessContext';
 import { Clock3, DollarSign } from 'lucide-react';
 import Avatar from '@/modules/ui/Avatar';
 import { formatPrice } from '@/utils/format';
 import type { ServicesListProps } from '@/types/service.types';
+import ServiceVisual from './ServiceVisual';
 
 export function ServicesList({
   services,
@@ -9,6 +11,7 @@ export function ServicesList({
   onEdit,
   onToggleStatus,
 }: ServicesListProps) {
+  const canConfigure = useCanConfigure();
   return (
     <div className="mt-4">
       <div className="space-y-3 md:hidden">
@@ -20,11 +23,19 @@ export function ServicesList({
               key={service.id}
               className="rounded-3xl border border-border-soft bg-surface p-4 shadow-theme-row"
             >
-              <div className="space-y-1">
-                <h4 className="font-semibold text-fg-strong">{service.name}</h4>
-                <p className="text-xs text-muted">
-                  {service.description || 'Sin descripcion adicional.'}
-                </p>
+              <div className="flex items-start gap-3">
+                <ServiceVisual
+                  name={service.name}
+                  imageUrl={service.image_url}
+                  iconName={service.icon_name}
+                  className="h-12 w-12 shrink-0 rounded-xl"
+                />
+                <div className="min-w-0 space-y-1">
+                  <h4 className="font-semibold text-fg-strong">{service.name}</h4>
+                  <p className="text-xs text-muted">
+                    {service.description || 'Sin descripcion adicional.'}
+                  </p>
+                </div>
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -34,7 +45,7 @@ export function ServicesList({
                 </span>
                 <span className="inline-flex items-center gap-2 rounded-full bg-surface-success px-3 py-1.5 text-xs font-semibold text-success">
                   <DollarSign className="h-3.5 w-3.5" />
-                  {service.currency} {formatPrice(service.price)}
+                  Base: {service.currency} {formatPrice(service.price)}
                   {service.pricing_model === 'PER_PERSON' ? ' / persona' : ' / reserva'}
                 </span>
                 <span className="rounded-full bg-surface-muted px-3 py-1.5 text-xs text-fg-secondary">
@@ -81,6 +92,7 @@ export function ServicesList({
                 <button
                   type="button"
                   onClick={() => onEdit(service)}
+                  disabled={!canConfigure}
                   className="rounded-xl border border-border-strong bg-surface px-3 py-2 text-xs font-medium text-neutral transition-colors hover:bg-secondary-hover"
                 >
                   Editar
@@ -88,7 +100,7 @@ export function ServicesList({
                 <button
                   type="button"
                   onClick={() => onToggleStatus(service)}
-                  disabled={isTogglingId === service.id}
+                  disabled={!canConfigure || isTogglingId === service.id}
                   className="rounded-xl border border-border-strong bg-surface px-3 py-2 text-xs font-medium text-neutral transition-colors hover:bg-secondary-hover disabled:opacity-60"
                 >
                   {isTogglingId === service.id
@@ -123,7 +135,15 @@ export function ServicesList({
                 <tr key={service.id} className="text-primary shadow-theme-row">
                   <td className="rounded-l-3xl border-y border-l border-border-soft bg-surface px-4 py-4">
                     <div className="space-y-1">
-                      <div className="font-semibold text-fg-strong">{service.name}</div>
+                      <div className="flex items-center gap-3">
+                        <ServiceVisual
+                          name={service.name}
+                          imageUrl={service.image_url}
+                          iconName={service.icon_name}
+                          className="h-10 w-10 shrink-0 rounded-xl"
+                        />
+                        <div className="font-semibold text-fg-strong">{service.name}</div>
+                      </div>
                       <p className="line-clamp-2 text-xs text-muted">
                         {service.description || 'Sin descripcion adicional.'}
                       </p>
@@ -138,7 +158,7 @@ export function ServicesList({
                   <td className="border-y border-border-soft bg-surface px-4 py-4">
                     <div className="inline-flex items-center gap-2 rounded-full bg-surface-success px-3 py-1.5 text-xs font-semibold text-success">
                       <DollarSign className="h-3.5 w-3.5" />
-                      {service.currency} {formatPrice(service.price)}
+                      Base: {service.currency} {formatPrice(service.price)}
                       {service.pricing_model === 'PER_PERSON' ? ' / persona' : ' / reserva'}
                     </div>
                   </td>
@@ -180,6 +200,7 @@ export function ServicesList({
                       <button
                         type="button"
                         onClick={() => onEdit(service)}
+                        disabled={!canConfigure}
                         className="rounded-xl border border-border-strong bg-surface px-3 py-2 text-xs font-medium text-neutral transition-colors hover:bg-secondary-hover"
                       >
                         Editar
@@ -187,7 +208,7 @@ export function ServicesList({
                       <button
                         type="button"
                         onClick={() => onToggleStatus(service)}
-                        disabled={isTogglingId === service.id}
+                        disabled={!canConfigure || isTogglingId === service.id}
                         className="rounded-xl border border-border-strong bg-surface px-3 py-2 text-xs font-medium text-neutral transition-colors hover:bg-secondary-hover disabled:opacity-60"
                       >
                         {isTogglingId === service.id

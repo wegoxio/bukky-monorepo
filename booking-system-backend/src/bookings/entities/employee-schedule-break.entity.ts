@@ -6,11 +6,13 @@ import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm';
 @Unique('UQ_employee_schedule_break', [
   'tenant_id',
   'employee_id',
+  'location_id',
   'day_of_week',
   'start_time_local',
   'end_time_local',
 ])
 export class EmployeeScheduleBreak extends TenantBaseEntity {
+  @Column({ type: 'uuid' }) location_id?: string;
   @Index('IDX_employee_schedule_breaks_employee_id')
   @Column({ type: 'uuid' })
   employee_id: string;

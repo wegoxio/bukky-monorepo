@@ -152,7 +152,11 @@ export class RemindersService {
       reminder.attempts_count += 1;
       reminder.last_attempt_at = now;
 
-      if (!this.canDeliverReminder(reminder.booking)) {
+      if (
+        !this.canDeliverReminder(reminder.booking) ||
+        (reminder.booking_start_at_utc &&
+          reminder.booking_start_at_utc.getTime() !== reminder.booking.start_at_utc.getTime())
+      ) {
         skippedCount += 1;
         await this.markReminderSkipped(
           reminder.id,
@@ -161,7 +165,18 @@ export class RemindersService {
         continue;
       }
 
-      if (!reminder.target_email?.trim()) {
+      reminder.target_email =
+        (reminder.audience === 'CUSTOMER'
+          ? reminder.booking.customer_email
+          : reminder.booking.employee?.email
+        )
+          ?.trim()
+          .toLowerCase() ?? '';
+      if (
+        !reminder.target_email ||
+        (reminder.audience === 'EMPLOYEE' &&
+          reminder.target_email === reminder.booking.customer_email?.trim().toLowerCase())
+      ) {
         skippedCount += 1;
         await this.markReminderSkipped(
           reminder.id,
@@ -315,6 +330,9 @@ export class RemindersService {
       .leftJoinAndSelect('booking.items', 'items')
       .where('booking.start_at_utc >= :start', { start })
       .andWhere('booking.start_at_utc < :end', { end })
+      .andWhere(
+        'EXISTS (SELECT 1 FROM tenants t WHERE t.id=booking.tenant_id AND t.is_active=true)',
+      )
       .andWhere('booking.status IN (:...statuses)', {
         statuses: [...BOOKING_REMINDER_DISPATCHABLE_BOOKING_STATUSES],
       })
@@ -335,6 +353,7 @@ export class RemindersService {
           tenant_id: booking.tenant_id,
           booking_id: booking.id,
           audience: 'CUSTOMER',
+          booking_start_at_utc: booking.start_at_utc,
           channel: 'EMAIL',
           type: 'DAY_BEFORE_17H',
           target_email: booking.customer_email.trim().toLowerCase(),
@@ -342,11 +361,15 @@ export class RemindersService {
         });
       }
 
-      if (booking.employee?.email?.trim()) {
+      if (
+        booking.employee?.email?.trim() &&
+        booking.employee.email.trim().toLowerCase() !== booking.customer_email?.trim().toLowerCase()
+      ) {
         candidates.push({
           tenant_id: booking.tenant_id,
           booking_id: booking.id,
           audience: 'EMPLOYEE',
+          booking_start_at_utc: booking.start_at_utc,
           channel: 'EMAIL',
           type: 'DAY_BEFORE_17H',
           target_email: booking.employee.email.trim().toLowerCase(),
@@ -372,6 +395,7 @@ export class RemindersService {
       },
       select: {
         booking_id: true,
+        booking_start_at_utc: true,
         audience: true,
         type: true,
         channel: true,
@@ -382,6 +406,7 @@ export class RemindersService {
       existing.map((reminder) =>
         this.toReminderKey({
           booking_id: reminder.booking_id,
+          booking_start_at_utc: reminder.booking_start_at_utc,
           audience: reminder.audience,
           type: reminder.type,
           channel: reminder.channel,
@@ -433,6 +458,9 @@ export class RemindersService {
         },
       )
       .andWhere('reminder.attempts_count < :maxAttempts', { maxAttempts })
+      .andWhere(
+        'EXISTS (SELECT 1 FROM tenants t WHERE t.id=booking.tenant_id AND t.is_active=true)',
+      )
       .orderBy('reminder.scheduled_for_utc', 'ASC')
       .addOrderBy('reminder.created_at', 'ASC')
       .take(batchSize)
@@ -568,11 +596,12 @@ export class RemindersService {
 
   private toReminderKey(input: {
     booking_id: string;
+    booking_start_at_utc?: Date;
     audience: BookingReminderAudience;
     type: string;
     channel: string;
   }): string {
-    return `${input.booking_id}:${input.audience}:${input.type}:${input.channel}`;
+    return `${input.booking_id}:${input.audience}:${input.type}:${input.channel}:${input.booking_start_at_utc?.toISOString() ?? ''}`;
   }
 
   private isUniqueConstraintError(error: unknown): boolean {

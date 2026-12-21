@@ -1,3 +1,4 @@
+import type { PaymentSnapshot } from './payment.types';
 import type { Employee } from './employee.types';
 
 export type BookingStatus =
@@ -26,10 +27,14 @@ export type BookingItem = {
 };
 
 export type Booking = {
+  payment_snapshot?: PaymentSnapshot | null;
+  location_id: string;
   id: string;
   created_at: string;
   updated_at: string;
   tenant_id: string;
+  customer_id: string | null;
+  tenant?: { id: string; name: string; slug: string };
   employee_id: string;
   start_at_utc: string;
   end_at_utc: string;
@@ -73,6 +78,9 @@ export type PublicBookingEmployee = {
 };
 
 export type PublicBookingService = {
+  payment_choices?: PaymentSnapshot[];
+  image_url?: string | null;
+  icon_name?: string | null;
   id: string;
   name: string;
   description: string | null;
@@ -108,6 +116,7 @@ export type PublicBookingItem = {
 };
 
 export type PublicBookingConfirmation = {
+  payment_snapshot?: PaymentSnapshot | null;
   id: string;
   status: BookingStatus;
   start_at_utc: string;
@@ -123,6 +132,11 @@ export type PublicBookingConfirmation = {
 
 export type PublicBookingManagement = PublicBookingConfirmation & {
   can_reschedule: boolean;
+  can_edit_details: boolean;
+  customer_email: string | null;
+  customer_phone_country_iso2: string | null;
+  customer_phone_national_number: string | null;
+  notes: string | null;
 };
 
 export type AvailabilityResponse = {
@@ -142,6 +156,7 @@ export type ScheduleIntervalPayload = {
 };
 
 export type SetEmployeeSchedulePayload = {
+  location_id: string;
   schedule_timezone?: string;
   working_hours: ScheduleIntervalPayload[];
   breaks?: ScheduleIntervalPayload[];
@@ -191,6 +206,7 @@ export type EligibleEmployeesQuery = {
 };
 
 export type AvailabilityQuery = {
+  location_id: string;
   employee_id: string;
   service_ids: string[];
   date: string;
@@ -199,6 +215,8 @@ export type AvailabilityQuery = {
 };
 
 export type ListBookingsQuery = {
+  location_id?: string;
+  tenant_id?: string;
   employee_id?: string;
   date?: string;
   date_from?: string;
@@ -225,6 +243,11 @@ export type ListBookingsResponse = {
 };
 
 export type CreateBookingPayload = {
+  payment_method_id?: string;
+  payment_option_id?: string;
+  payment_currency?: string;
+  expected_unit_price?: string;
+  location_id: string;
   employee_id: string;
   service_ids: string[];
   start_at_utc: string;
@@ -253,5 +276,14 @@ export type RescheduleBookingPayload = {
 };
 
 export type ReschedulePublicBookingPayload = RescheduleBookingPayload & {
+  captcha_token?: string;
+};
+
+export type UpdatePublicBookingDetailsPayload = {
+  customer_name: string;
+  customer_email: string;
+  customer_phone_country_iso2?: string | null;
+  customer_phone_national_number?: string | null;
+  notes?: string | null;
   captcha_token?: string;
 };

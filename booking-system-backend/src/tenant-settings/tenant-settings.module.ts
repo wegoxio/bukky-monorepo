@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from '../audit/audit.module';
 import { Tenant } from '../tenant/entities/tenant.entity';
@@ -8,9 +8,14 @@ import { TenantSettingsController } from './tenant-settings.controller';
 import { TenantSettingsPublicController } from './tenant-settings-public.controller';
 import { TenantSettingsService } from './tenant-settings.service';
 import { S3StorageService } from './services/s3-storage.service';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TenantSetting, PlatformSetting, Tenant]), AuditModule],
+  imports: [
+    TypeOrmModule.forFeature([TenantSetting, PlatformSetting, Tenant]),
+    forwardRef(() => AuditModule),
+    forwardRef(() => BillingModule),
+  ],
   controllers: [TenantSettingsController, TenantSettingsPublicController],
   providers: [TenantSettingsService, S3StorageService],
   exports: [TenantSettingsService, S3StorageService],

@@ -4,6 +4,10 @@ import { IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 export class ListAuditLogsQueryDto {
   @IsOptional()
   @IsUUID()
+  location_id?: string;
+
+  @IsOptional()
+  @IsUUID()
   tenant_id?: string;
 
   @IsOptional()

@@ -150,7 +150,7 @@ export function buildBookingCalendarAttachment(input: {
     `SUMMARY:${escapeIcsText(summary)}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     `LOCATION:${escapeIcsText(input.business.tenantName)}`,
-    `SEQUENCE:${method === 'CANCEL' ? 1 : 0}`,
+    `SEQUENCE:${input.booking.updatedAt ? Math.floor(input.booking.updatedAt.getTime() / 1000) : method === 'CANCEL' ? 1 : 0}`,
     `STATUS:${status}`,
     `ATTENDEE:mailto:${recipientEmail}`,
     organizerEmail ? `ORGANIZER:mailto:${organizerEmail}` : '',

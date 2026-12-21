@@ -88,6 +88,7 @@ services:
     environment:
       APP_ROLE: worker
       REMINDERS_SCHEDULER_ENABLED: 'true'
+      BILLING_SCHEDULER_ENABLED: 'true'
       DB_HOST: postgres
       DB_PORT: 5432
     depends_on:

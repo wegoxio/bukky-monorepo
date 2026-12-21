@@ -4,10 +4,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, ILike, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, ILike, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { normalizePhoneInput } from '../common/phone/phone.util';
 import { S3StorageService } from '../tenant-settings/services/s3-storage.service';
@@ -15,6 +16,12 @@ import { Employee } from './entities/employee.entity';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { PaginatedResponse, PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { BillingService } from '../billing/billing.service';
+import {
+  lockTenantOperations,
+  assertNoFutureBookings,
+  assertEmployeeActivationAllowed,
+} from '../common/operational-rules';
 
 type CurrentJwtUser = {
   sub: string;
@@ -52,12 +59,15 @@ export class EmployeesService {
     private readonly employeesRepository: Repository<Employee>,
     private readonly auditService: AuditService,
     private readonly s3StorageService: S3StorageService,
+    private readonly billingService?: BillingService,
+    @Optional() @InjectDataSource() private readonly dataSource?: DataSource,
   ) {}
 
   async create(dto: CreateEmployeeDto, currentUser: CurrentJwtUser): Promise<Employee> {
     if (!currentUser.tenant_id) {
       throw new BadRequestException('El contexto del negocio es obligatorio.');
     }
+    await this.billingService?.assertWithinLimit(currentUser.tenant_id, 'active_employees');
 
     const normalizedEmail = dto.email.trim().toLowerCase();
     const existing = await this.employeesRepository.findOne({
@@ -84,17 +94,38 @@ export class EmployeesService {
       phone_e164: normalizedPhone.e164,
     });
 
-    const saved = await this.employeesRepository.save(employee);
+    const auditCreated = async (item: Employee, manager?: EntityManager) => {
+      await this.auditService.log(
+        {
+          actor_user_id: currentUser.sub,
+          tenant_id: currentUser.tenant_id,
+          action: 'EMPLOYEE_CREATED',
+          entity: 'employee',
+          entity_id: item.id,
+          metadata: { name: item.name, email: item.email },
+        },
+        manager,
+      );
+    };
+    const saved = this.dataSource
+      ? await this.dataSource.transaction(async (manager) => {
+          await lockTenantOperations(manager, currentUser.tenant_id!);
+          await assertEmployeeActivationAllowed(manager, currentUser.tenant_id!);
+          await this.billingService?.assertWithinLimit(currentUser.tenant_id!, 'active_employees');
+          const saved = await manager.getRepository(Employee).save(employee);
+          await manager.query(
+            `INSERT INTO employee_locations (employee_id, location_id, is_primary, is_active, created_at)
+       SELECT $1::uuid, id, true, true, now() FROM locations
+       WHERE tenant_id = $2::uuid AND is_primary = true AND is_active = true
+       ON CONFLICT (employee_id, location_id) DO UPDATE SET is_active = true`,
+            [saved.id, currentUser.tenant_id],
+          );
+          await auditCreated(saved, manager);
+          return saved;
+        })
+      : await this.employeesRepository.save(employee);
 
-    await this.auditService.log({
-      actor_user_id: currentUser.sub,
-      tenant_id: currentUser.tenant_id,
-      action: 'EMPLOYEE_CREATED',
-      entity: 'employee',
-      entity_id: saved.id,
-      metadata: { name: saved.name, email: saved.email },
-    });
-
+    if (!this.dataSource) await auditCreated(saved);
     return saved;
   }
 
@@ -147,6 +178,9 @@ export class EmployeesService {
 
   async update(id: string, dto: UpdateEmployeeDto, currentUser: CurrentJwtUser): Promise<Employee> {
     const employee = await this.findOne(id, currentUser);
+    if (dto.is_active === true && !employee.is_active) {
+      await this.billingService?.assertWithinLimit(currentUser.tenant_id!, 'active_employees');
+    }
 
     if (dto.email !== undefined) {
       const normalizedEmail = dto.email.trim().toLowerCase();
@@ -189,17 +223,53 @@ export class EmployeesService {
       employee.is_active = dto.is_active;
     }
 
-    const updated = await this.employeesRepository.save(employee);
+    const auditUpdated = async (item: Employee, manager?: EntityManager) => {
+      await this.auditService.log(
+        {
+          actor_user_id: currentUser.sub,
+          tenant_id: currentUser.tenant_id!,
+          action: 'EMPLOYEE_UPDATED',
+          entity: 'employee',
+          entity_id: item.id,
+          metadata: { updated_fields: Object.keys(dto) },
+        },
+        manager,
+      );
+    };
+    const updated = this.dataSource
+      ? await this.dataSource.transaction(async (manager) => {
+          await lockTenantOperations(manager, currentUser.tenant_id!);
+          const current = await manager
+            .getRepository(Employee)
+            .findOneByOrFail({ id, tenant_id: currentUser.tenant_id! });
+          employee.owner_user_id = current.owner_user_id;
+          employee.is_active = dto.is_active ?? current.is_active;
+          if (employee.is_active)
+            await assertEmployeeActivationAllowed(manager, currentUser.tenant_id!, id);
+          if (dto.is_active === false && current.is_active) {
+            const [solo] = await manager.query<Array<{ blocked: boolean }>>(
+              "SELECT operating_model='SOLO_PROVIDER' AS blocked FROM tenants WHERE id=$1",
+              [currentUser.tenant_id],
+            );
+            if (solo?.blocked)
+              throw new ConflictException(
+                'El profesional individual debe permanecer activo. Convierte a equipo para retirarlo.',
+              );
+          }
+          if (dto.is_active === true && !current.is_active)
+            await this.billingService?.assertWithinLimit(
+              currentUser.tenant_id!,
+              'active_employees',
+            );
+          if (dto.is_active === false)
+            await assertNoFutureBookings(manager, currentUser.tenant_id!, { employeeId: id });
+          const saved = await manager.getRepository(Employee).save(employee);
+          await auditUpdated(saved, manager);
+          return saved;
+        })
+      : await this.employeesRepository.save(employee);
 
-    await this.auditService.log({
-      actor_user_id: currentUser.sub,
-      tenant_id: currentUser.tenant_id!,
-      action: 'EMPLOYEE_UPDATED',
-      entity: 'employee',
-      entity_id: updated.id,
-      metadata: { updated_fields: Object.keys(dto) },
-    });
-
+    if (!this.dataSource) await auditUpdated(updated);
     return updated;
   }
 
@@ -228,7 +298,11 @@ export class EmployeesService {
     try {
       employee.avatar_url = avatarUrl;
       employee.avatar_key = objectKey;
-      updated = await this.employeesRepository.save(employee);
+      await this.employeesRepository.update(
+        { id: employee.id, tenant_id: employee.tenant_id },
+        { avatar_url: avatarUrl, avatar_key: objectKey },
+      );
+      updated = await this.findOne(id, currentUser);
     } catch (error) {
       await this.safeDeleteAvatarObject(objectKey);
       throw error;

@@ -1,3 +1,8 @@
+import type {
+  PaymentPrice,
+  PaymentRate,
+  PaymentSnapshot,
+} from '../../payment-methods/payment-method.entity';
 import {
   Column,
   Entity,
@@ -16,6 +21,9 @@ import type { PricingModel } from '../../common/money/money.util';
 @Entity('services')
 @Unique('UQ_services_tenant_name', ['tenant_id', 'name'])
 export class Service extends BaseEntity {
+  @Column({ type: 'jsonb', nullable: true }) payment_prices?: PaymentPrice[] | null;
+  @Column({ type: 'jsonb', nullable: true }) payment_rates?: PaymentRate[] | null;
+  payment_choices?: PaymentSnapshot[];
   @Index('IDX_services_tenant_id')
   @Column({ type: 'uuid' })
   tenant_id: string;
@@ -32,6 +40,10 @@ export class Service extends BaseEntity {
 
   @Column({ type: 'text', nullable: true })
   instructions: string | null;
+
+  @Column({ type: 'varchar', length: 2048, nullable: true }) image_url?: string | null;
+  @Column({ type: 'varchar', length: 512, nullable: true }) image_key?: string | null;
+  @Column({ type: 'varchar', length: 64, nullable: true }) icon_name?: string | null;
 
   @Column({ type: 'int' })
   duration_minutes: number;
@@ -91,4 +103,7 @@ export class Service extends BaseEntity {
     inverseJoinColumn: { name: 'employee_id', referencedColumnName: 'id' },
   })
   employees: Employee[];
+
+  /** Sucursales activas donde se ofrece. Se hidrata desde service_locations. */
+  location_ids?: string[];
 }

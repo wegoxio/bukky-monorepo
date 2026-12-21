@@ -23,6 +23,11 @@ describe('money utilities', () => {
     expect(normalizeCurrency('eur')).toBe('EUR');
   });
 
+  it('rejects invented currency codes and accepts bolivars', () => {
+    expect(() => normalizeCurrency('GSD')).toThrow();
+    expect(normalizeCurrency('VES')).toBe('VES');
+  });
+
   it('rejects excessive monetary precision', () => {
     expect(() => normalizeMoney('1.001')).toThrow();
   });

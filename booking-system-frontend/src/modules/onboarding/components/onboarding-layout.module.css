@@ -1,0 +1,371 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 12% 25%, #d7c2f4 0%, transparent 55%),
+    radial-gradient(ellipse at 35% 85%, #fff8d6 0%, transparent 45%), #f5efff;
+}
+.mesh {
+  position: absolute;
+  inset: 0;
+  opacity: 0.7;
+}
+.layout {
+  /* The invitation and authenticated setup share Bukky's light brand canvas,
+     even when the dashboard has a custom/dark tenant theme. */
+  color-scheme: light;
+  --primary-accent: #9759ef;
+  --primary-accent-text: #ffffff;
+  --text-strong: #252c3a;
+  --text-primary: #2f3543;
+  --text-body: #2f3543;
+  --text-secondary: #4f586c;
+  --text-muted: #707687;
+  --text-label: #4f586c;
+  --text-icon: #4f586c;
+  --text-placeholder: #80889a;
+  --surface: #ffffff;
+  --surface-soft: #f8fafc;
+  --surface-muted: #f3f6fb;
+  --surface-success: #edf8f2;
+  --surface-danger: #fff5f5;
+  --surface-warning: #fff6dd;
+  --surface-info: #f2f7ff;
+  --success: #1f7a4d;
+  --danger: #ab3d3d;
+  --warning: #9c6a00;
+  --info: #295693;
+  --border: #d9dce4;
+  --border-soft: #edf0f5;
+  --border-success: #cde7da;
+  --border-danger: #f2d4d4;
+  --border-info: #dce8fb;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(320px, 0.82fr) minmax(0, 1.18fr);
+  min-height: 100svh;
+  color: var(--text-strong);
+}
+.brand {
+  padding: clamp(32px, 5vw, 88px);
+}
+.brandContent {
+  position: sticky;
+  top: 40px;
+  max-width: 430px;
+  margin: 0 auto;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.05em;
+}
+.intro {
+  margin: 48px 0 32px;
+}
+.intro h1 {
+  font-size: clamp(32px, 3.2vw, 52px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+}
+.intro p {
+  max-width: 32ch;
+  margin-top: 20px;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #4f4264;
+}
+.brandNote {
+  margin-top: 28px;
+  font-size: 12px;
+  color: #57466e;
+}
+.formPanel {
+  min-width: 0;
+  margin: 16px 16px 16px 0;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 28px;
+  box-shadow: 0 12px 60px #48277308;
+}
+.formInner {
+  max-width: 760px;
+  margin: auto;
+  padding: 32px clamp(24px, 4vw, 64px);
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 32px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.topbar > span {
+  overflow-wrap: anywhere;
+}
+.topbar button {
+  flex-shrink: 0;
+  min-height: 40px;
+}
+.content {
+  outline: none;
+  min-width: 0;
+}
+.content > h2,
+.content legend {
+  letter-spacing: -0.035em;
+  font-size: clamp(26px, 2.4vw, 34px);
+  line-height: 1.25;
+  font-weight: 600;
+}
+.content :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  background-color: #fff;
+  border-radius: 12px;
+  border-color: #dbd5e5;
+  min-height: 46px;
+  font-size: 16px;
+}
+.content :is(input, select, textarea):focus-visible {
+  outline: 2px solid #844ed2;
+  outline-offset: 3px;
+}
+.layout :is(button, a, summary):focus-visible {
+  outline: 2px solid #844ed2;
+  outline-offset: 4px;
+}
+.content button[type='submit'] {
+  background: #7940c9;
+  color: #fff;
+  min-height: 48px;
+  transition: background 160ms ease;
+}
+.content button[type='submit']:hover:not(:disabled) {
+  background: #6530b0;
+}
+.content :is(button, summary) {
+  scroll-margin-block: 20px;
+  min-height: 40px;
+}
+.content :is(input[type='checkbox'], input[type='radio']) {
+  accent-color: #7940c9;
+}
+.content :global(.text-purple-600) {
+  color: #6c36b3;
+}
+.signature {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 40px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.signature span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9759ef;
+}
+.skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 20;
+  padding: 12px 20px;
+  background: white;
+  border-radius: 8px;
+  transform: translateY(-180%);
+}
+.skip:focus {
+  transform: translateY(0);
+}
+.progressMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: #57466e;
+  margin-bottom: 12px;
+}
+.progressTrack {
+  height: 4px;
+  background: #ffffff80;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.steps {
+  display: grid;
+  gap: 4px;
+  margin-top: 22px;
+}
+.stepButton {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  color: #57466e;
+  border-radius: 8px;
+}
+.stepButton:disabled {
+  opacity: 1;
+}
+.stepButton[aria-current='step'] {
+  color: #352044;
+  font-weight: 650;
+}
+.stepNumber {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+  border-radius: 50%;
+  border: 1px solid #8e73af70;
+  background: #ffffff55;
+}
+.stepButton[aria-current='step'] .stepNumber {
+  background: #7940c9;
+  color: white;
+  border-color: #7940c9;
+  box-shadow: 0 0 0 5px #ffffff60;
+}
+.completed .stepNumber {
+  background: #ffffffa6;
+  color: #6833ac;
+  border-color: transparent;
+}
+.stepButton:not(:disabled):hover {
+  color: #572296;
+}
+@media (min-width: 1000px) and (max-height: 850px) {
+  .brand {
+    padding-top: 32px;
+    padding-bottom: 32px;
+  }
+  .brandContent {
+    top: 24px;
+  }
+  .intro {
+    margin-top: 28px;
+    margin-bottom: 24px;
+  }
+  .intro h1 {
+    font-size: 36px;
+  }
+  .intro p {
+    margin-top: 12px;
+  }
+  .steps {
+    gap: 0;
+    margin-top: 14px;
+  }
+  .brandNote {
+    margin-top: 16px;
+  }
+}
+@media (max-width: 999px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .brand {
+    padding: 24px 32px;
+  }
+  .brandContent {
+    position: static;
+    max-width: 680px;
+  }
+  .logo {
+    font-size: 25px;
+  }
+  .logo img {
+    width: 28px;
+    height: 31px;
+  }
+  .intro {
+    margin: 20px 0;
+  }
+  .intro h1 {
+    font-size: 30px;
+  }
+  .intro h1 br {
+    display: none;
+  }
+  .intro h1 br::after {
+    content: ' ';
+  }
+  .intro p,
+  .brandNote {
+    display: none;
+  }
+  .steps {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 4px 12px;
+    margin-top: 14px;
+  }
+  .stepButton {
+    gap: 8px;
+    font-size: 12px;
+    padding: 4px 0;
+  }
+  .stepNumber {
+    width: 26px;
+    height: 26px;
+  }
+  .formPanel {
+    margin: 0 16px 16px;
+    border-radius: 24px;
+  }
+  .formInner {
+    padding: 24px 32px;
+  }
+  .topbar {
+    padding-bottom: 24px;
+  }
+}
+@media (max-width: 480px) {
+  .brand {
+    padding: 20px 24px;
+  }
+  .intro h1 {
+    font-size: 26px;
+    max-width: 18ch;
+  }
+  .formPanel {
+    margin: 0 8px 8px;
+    border-radius: 22px;
+  }
+  .formInner {
+    padding: 20px;
+  }
+  .stepButton {
+    font-size: 11px;
+  }
+  .signature {
+    padding-top: 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mesh {
+    display: none;
+  }
+  .layout *,
+  .layout *::before,
+  .layout *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

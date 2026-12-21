@@ -52,7 +52,8 @@ cd ops/aws-lightsail
 ./provision-s3.ps1 `
   -Region us-east-1 `
   -AssetsBucket bukky-public-assets-production `
-  -BackupsBucket bukky-database-backups-production
+  -BackupsBucket bukky-database-backups-production `
+  -DocumentsBucket bukky-private-billing-documents-production
 ```
 
 El script imprime una access key una sola vez. Guardarla en un password manager y en `PRODUCTION_ENV_FILE`. No volver a ejecutar la creación de access key sin revocar primero la anterior.
@@ -188,14 +189,14 @@ Rotar periódicamente claves SSH, token GHCR, secretos JWT/MFA, Resend y la acce
 
 ## Escalado futuro
 
-En la misma máquina se puede activar un worker independiente:
+En la misma máquina se ejecuta un contenedor worker independiente del proceso HTTP:
 
 ```env
 BACKEND_APP_ROLE=api
 COMPOSE_PROFILES=worker
 ```
 
-Esto separa roles, pero no aporta alta disponibilidad mientras compartan host.
+El worker ejecuta recordatorios y ciclo de monetización (`BILLING_SCHEDULER_ENABLED=true`). Los advisory locks permiten aumentar réplicas sin duplicar renovaciones o correos. Esto separa roles sin sumar otra instancia, pero no aporta alta disponibilidad mientras compartan host.
 
 Con más presupuesto:
 

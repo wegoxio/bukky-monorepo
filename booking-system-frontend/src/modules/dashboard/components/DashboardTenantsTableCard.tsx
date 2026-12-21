@@ -1,6 +1,7 @@
 import Avatar from '@/modules/ui/Avatar';
 import Card from '@/modules/ui/Card';
 import StatusPill from '@/modules/ui/StatusPill';
+import EmptyState from '@/modules/ui/EmptyState';
 import type { DashboardTenantsTableCardProps } from '@/types/dashboard.types';
 import { formatCurrency, formatDateTime } from '@/utils/format';
 import { Building2, Users } from 'lucide-react';
@@ -46,8 +47,18 @@ export default function DashboardTenantsTableCard({
                     </div>
                   </div>
                   <StatusPill
-                    label={tenant.tenant_is_active ? 'Activo' : 'Inactivo'}
-                    variant={tenant.tenant_is_active ? 'active' : 'inactive'}
+                    label={
+                      !tenant.tenant_is_active
+                        ? 'Deshabilitado'
+                        : tenant.tenant_setup_pending
+                          ? 'Alta pendiente'
+                          : 'Habilitado'
+                    }
+                    variant={
+                      tenant.tenant_is_active && !tenant.tenant_setup_pending
+                        ? 'active'
+                        : 'inactive'
+                    }
                   />
                 </div>
 
@@ -129,9 +140,16 @@ export default function DashboardTenantsTableCard({
             ))
           )
         ) : (
-          <div className="rounded-2xl border border-border-soft bg-surface-soft px-4 py-6 text-center text-sm text-muted">
-            No hay datos suficientes para mostrar esta tabla todavía.
-          </div>
+          <EmptyState
+            compact
+            icon={TitleIcon}
+            title={`Aún no hay ${title.toLowerCase()}`}
+            description={
+              isSuperAdmin
+                ? 'Los negocios registrados aparecerán aquí con su actividad principal.'
+                : 'Añade profesionales y registra citas para construir este resumen.'
+            }
+          />
         )}
       </div>
 
@@ -210,8 +228,18 @@ export default function DashboardTenantsTableCard({
                       </td>
                       <td className="px-4 py-3 text-right">
                         <StatusPill
-                          label={tenant.tenant_is_active ? 'Activo' : 'Inactivo'}
-                          variant={tenant.tenant_is_active ? 'active' : 'inactive'}
+                          label={
+                            !tenant.tenant_is_active
+                              ? 'Deshabilitado'
+                              : tenant.tenant_setup_pending
+                                ? 'Alta pendiente'
+                                : 'Habilitado'
+                          }
+                          variant={
+                            tenant.tenant_is_active && !tenant.tenant_setup_pending
+                              ? 'active'
+                              : 'inactive'
+                          }
                         />
                       </td>
                     </tr>
@@ -260,8 +288,17 @@ export default function DashboardTenantsTableCard({
           ) : (
             <tbody>
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-sm text-muted">
-                  No hay datos suficientes para mostrar esta tabla todavía.
+                <td colSpan={6} className="p-4">
+                  <EmptyState
+                    compact
+                    icon={TitleIcon}
+                    title={`Aún no hay ${title.toLowerCase()}`}
+                    description={
+                      isSuperAdmin
+                        ? 'Los negocios registrados aparecerán aquí con su actividad principal.'
+                        : 'Añade profesionales y registra citas para construir este resumen.'
+                    }
+                  />
                 </td>
               </tr>
             </tbody>

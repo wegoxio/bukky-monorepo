@@ -22,6 +22,8 @@ const FIELD_LABELS: Record<string, string> = {
   max_party_size: 'máximo de personas',
   slot_capacity: 'cupos por horario',
   currency: 'moneda',
+  payment_prices: 'precios por moneda',
+  payment_rates: 'tarifas por método de pago',
   price: 'precio',
   pricing_model: 'tipo de precio',
   sort_order: 'orden',
@@ -79,6 +81,8 @@ const KNOWN_AUDIT_ACTIONS = new Set([
   'TENANT_ADMIN_DELETED',
   'EMPLOYEE_CREATED',
   'EMPLOYEE_UPDATED',
+  'PAYMENT_METHOD_CREATED',
+  'PAYMENT_METHOD_UPDATED',
   'SERVICE_CREATED',
   'SERVICE_UPDATED',
   'SERVICE_ENABLED',
@@ -182,6 +186,10 @@ function buildByAction(action: string, metadata?: Record<string, any> | null): s
     case 'EMPLOYEE_UPDATED':
       return `Profesional actualizado (${listUpdatedFields(metadata)}).`;
 
+    case 'PAYMENT_METHOD_CREATED':
+      return 'Método de pago creado.';
+    case 'PAYMENT_METHOD_UPDATED':
+      return 'Método de pago actualizado.';
     case 'SERVICE_CREATED':
       return `Servicio "${metadata?.name ?? 'N/A'}" creado.`;
     case 'SERVICE_UPDATED':

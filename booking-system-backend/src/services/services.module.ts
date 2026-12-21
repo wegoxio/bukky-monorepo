@@ -6,9 +6,16 @@ import { ServicesService } from './services.service';
 import { Service } from './entity/service.entity';
 import { AuditModule } from '../audit/audit.module';
 import { Employee } from '../employees/entities/employee.entity';
+import { BillingModule } from '../billing/billing.module';
+import { TenantSettingsModule } from '../tenant-settings/tenant-settings.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Service, Employee]), AuditModule],
+  imports: [
+    TypeOrmModule.forFeature([Service, Employee]),
+    AuditModule,
+    BillingModule,
+    TenantSettingsModule,
+  ],
   controllers: [ServicesController],
   providers: [ServicesService],
   exports: [ServicesService],

@@ -1,8 +1,10 @@
 'use client';
+import { PaymentDetails } from '@/modules/payments/PaymentSelector';
 
 import { bookingsService } from '@/modules/bookings/services/bookings.service';
 import CalendarDatePicker from '@/modules/ui/CalendarDatePicker';
 import TurnstileWidget from '@/modules/ui/TurnstileWidget';
+import PhoneField from '@/modules/ui/PhoneField';
 import type { BookingSlot, PublicBookingManagement } from '@/types/booking.types';
 import { ApiError } from '@/modules/http/services/api';
 import { CalendarClock, CheckCircle2, ChevronLeft, Clock3 } from 'lucide-react';
@@ -17,6 +19,8 @@ type PublicBookingManageFlowProps = {
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? '';
 const TURNSTILE_RESCHEDULE_ACTION =
   process.env.NEXT_PUBLIC_TURNSTILE_RESCHEDULE_ACTION?.trim() || 'booking_reschedule';
+const TURNSTILE_MANAGE_ACTION =
+  process.env.NEXT_PUBLIC_TURNSTILE_MANAGE_ACTION?.trim() || 'booking_manage';
 
 function getTodayDateInput() {
   const now = new Date();
@@ -84,6 +88,16 @@ export default function PublicBookingManageFlow({ token }: PublicBookingManageFl
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSavingDetails, setIsSavingDetails] = useState(false);
+  const [detailsCaptchaToken, setDetailsCaptchaToken] = useState<string | null>(null);
+  const [detailsCaptchaRefreshKey, setDetailsCaptchaRefreshKey] = useState(0);
+  const [customerDetails, setCustomerDetails] = useState({
+    customer_name: '',
+    customer_email: '',
+    customer_phone_country_iso2: '',
+    customer_phone_national_number: '',
+    notes: '',
+  });
   const [errorMessage, setErrorMessage] = useState('');
   const idempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -99,6 +113,13 @@ export default function PublicBookingManageFlow({ token }: PublicBookingManageFl
       const loaded = await bookingsService.findPublicBookingByToken(token);
       setBooking(loaded);
       setDate(toDateInput(loaded.start_at_utc));
+      setCustomerDetails({
+        customer_name: loaded.customer_name,
+        customer_email: loaded.customer_email ?? '',
+        customer_phone_country_iso2: loaded.customer_phone_country_iso2 ?? '',
+        customer_phone_national_number: loaded.customer_phone_national_number ?? '',
+        notes: loaded.notes ?? '',
+      });
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -194,6 +215,43 @@ export default function PublicBookingManageFlow({ token }: PublicBookingManageFl
     }
   };
 
+  const handleUpdateDetails = async () => {
+    if (!booking?.can_edit_details) return;
+    if (!customerDetails.customer_name.trim() || !customerDetails.customer_email.trim()) {
+      setErrorMessage('El nombre y el correo electrónico son obligatorios.');
+      return;
+    }
+    if (isTurnstileEnabled && !detailsCaptchaToken) {
+      setErrorMessage('Completa la verificación de seguridad antes de guardar tus datos.');
+      return;
+    }
+
+    setIsSavingDetails(true);
+    setErrorMessage('');
+    try {
+      const updated = await bookingsService.updatePublicDetailsByToken(token, {
+        customer_name: customerDetails.customer_name.trim(),
+        customer_email: customerDetails.customer_email.trim(),
+        customer_phone_country_iso2:
+          customerDetails.customer_phone_national_number.trim().length > 0
+            ? customerDetails.customer_phone_country_iso2
+            : null,
+        customer_phone_national_number:
+          customerDetails.customer_phone_national_number.trim() || null,
+        notes: customerDetails.notes.trim() || null,
+        captcha_token: isTurnstileEnabled ? (detailsCaptchaToken ?? undefined) : undefined,
+      });
+      setBooking(updated);
+      toast.success('Datos de la cita actualizados correctamente.');
+      if (isTurnstileEnabled) setDetailsCaptchaRefreshKey((value) => value + 1);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'No pudimos actualizar tus datos.');
+      if (isTurnstileEnabled) setDetailsCaptchaRefreshKey((value) => value + 1);
+    } finally {
+      setIsSavingDetails(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <main className="min-h-screen bg-slate-100 px-4 py-10">
@@ -280,6 +338,10 @@ export default function PublicBookingManageFlow({ token }: PublicBookingManageFl
           </aside>
 
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="font-semibold">
+              Total: {booking.total_price} {booking.currency}
+            </p>
+            <PaymentDetails value={booking.payment_snapshot} />
             {booking.can_reschedule ? (
               <div className="space-y-5">
                 <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
@@ -400,6 +462,120 @@ export default function PublicBookingManageFlow({ token }: PublicBookingManageFl
             )}
           </section>
         </div>
+
+        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-violet-600">
+              Datos del cliente
+            </p>
+            <h2 className="mt-1 text-xl font-semibold text-slate-900">Revisar información</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Corrige tus datos mientras la cita esté activa.
+            </p>
+          </div>
+          {errorMessage ? (
+            <p className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {errorMessage}
+            </p>
+          ) : null}
+          {booking.can_edit_details ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="space-y-1.5">
+                <span className="text-sm font-medium text-slate-700">Nombre completo</span>
+                <input
+                  value={customerDetails.customer_name}
+                  maxLength={120}
+                  onChange={(event) =>
+                    setCustomerDetails((current) => ({
+                      ...current,
+                      customer_name: event.target.value,
+                    }))
+                  }
+                  className="h-12 w-full rounded-2xl border border-slate-300 px-4 text-sm text-slate-900 outline-none focus:border-violet-500"
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-sm font-medium text-slate-700">Correo electrónico</span>
+                <input
+                  type="email"
+                  value={customerDetails.customer_email}
+                  maxLength={255}
+                  onChange={(event) =>
+                    setCustomerDetails((current) => ({
+                      ...current,
+                      customer_email: event.target.value,
+                    }))
+                  }
+                  className="h-12 w-full rounded-2xl border border-slate-300 px-4 text-sm text-slate-900 outline-none focus:border-violet-500"
+                />
+              </label>
+              <PhoneField
+                idPrefix="booking-customer-phone"
+                label="Teléfono"
+                countryIso2={customerDetails.customer_phone_country_iso2}
+                nationalNumber={customerDetails.customer_phone_national_number}
+                onCountryChange={(value) =>
+                  setCustomerDetails((current) => ({
+                    ...current,
+                    customer_phone_country_iso2: value,
+                  }))
+                }
+                onNationalNumberChange={(value) =>
+                  setCustomerDetails((current) => ({
+                    ...current,
+                    customer_phone_national_number: value,
+                  }))
+                }
+                onClear={() =>
+                  setCustomerDetails((current) => ({
+                    ...current,
+                    customer_phone_country_iso2: '',
+                    customer_phone_national_number: '',
+                  }))
+                }
+                wrapperClassName="md:col-span-2"
+                inputClassName="border-slate-300 bg-white outline-none focus:border-violet-500"
+                selectTriggerClassName="border-slate-300 bg-white"
+              />
+              <label className="space-y-1.5 md:col-span-2">
+                <span className="text-sm font-medium text-slate-700">Notas para el negocio</span>
+                <textarea
+                  value={customerDetails.notes}
+                  maxLength={2000}
+                  rows={4}
+                  onChange={(event) =>
+                    setCustomerDetails((current) => ({ ...current, notes: event.target.value }))
+                  }
+                  className="w-full rounded-2xl border border-slate-300 px-4 py-3 text-sm text-slate-900 outline-none focus:border-violet-500"
+                />
+              </label>
+              {isTurnstileEnabled ? (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 md:col-span-2">
+                  <TurnstileWidget
+                    siteKey={TURNSTILE_SITE_KEY}
+                    action={TURNSTILE_MANAGE_ACTION}
+                    refreshKey={detailsCaptchaRefreshKey}
+                    onTokenChange={setDetailsCaptchaToken}
+                  />
+                </div>
+              ) : null}
+              <div className="md:col-span-2 md:text-right">
+                <button
+                  type="button"
+                  disabled={isSavingDetails}
+                  onClick={() => void handleUpdateDetails()}
+                  className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {isSavingDetails ? 'Guardando...' : 'Guardar mis datos'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              Los datos ya no pueden modificarse porque la cita no está activa.
+            </p>
+          )}
+        </section>
       </section>
     </main>
   );

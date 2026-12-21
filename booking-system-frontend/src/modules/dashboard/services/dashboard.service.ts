@@ -9,6 +9,7 @@ function toQueryString(query?: DashboardOverviewQuery) {
   if (query.logs_limit) params.set('logs_limit', String(query.logs_limit));
   if (query.table_limit) params.set('table_limit', String(query.table_limit));
   if (query.currency) params.set('currency', query.currency);
+  if (query.location_id) params.set('location_id', query.location_id);
 
   const encoded = params.toString();
   return encoded ? `?${encoded}` : '';

@@ -31,6 +31,7 @@ export type DashboardTenantTableRow = {
   tenant_slug: string;
   tenant_logo_url: string | null;
   tenant_is_active: boolean;
+  tenant_setup_pending?: boolean;
   primary_admin_name: string | null;
   primary_admin_email: string | null;
   tenant_admins_count: number;

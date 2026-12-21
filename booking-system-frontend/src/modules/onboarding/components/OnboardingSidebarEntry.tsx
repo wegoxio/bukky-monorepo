@@ -1,4 +1,5 @@
 'use client';
+import { useProductAccess } from '@/context/ProductAccessContext';
 
 import { useAuth } from '@/context/AuthContext';
 import { getOnboardingModulesForRole } from '@/modules/onboarding/config/onboarding-modules';
@@ -17,6 +18,7 @@ function getProgressKey(item: OnboardingProgressItem): string {
 
 export default function OnboardingSidebarEntry() {
   const { token, user } = useAuth();
+  const { tenant } = useProductAccess();
   const [completedModules, setCompletedModules] = useState<OnboardingProgressItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -35,8 +37,8 @@ export default function OnboardingSidebarEntry() {
 
   const modules = useMemo(() => {
     if (!user) return [];
-    return getOnboardingModulesForRole(user.role);
-  }, [user]);
+    return getOnboardingModulesForRole(user.role, tenant?.operating_model);
+  }, [user, tenant?.operating_model]);
 
   const completedCount = useMemo(() => {
     const completedKeys = new Set(completedModules.map(getProgressKey));

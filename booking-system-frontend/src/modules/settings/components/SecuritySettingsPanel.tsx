@@ -71,6 +71,7 @@ export default function SecuritySettingsPanel() {
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
+  const mfaIncluded = true;
 
   const mfaEnabled = !!status?.enabled;
   const currentSession = useMemo(() => sessions.find((session) => session.current), [sessions]);
@@ -308,12 +309,17 @@ export default function SecuritySettingsPanel() {
               </p>
               <Button
                 onClick={() => void startSetup()}
-                disabled={isWorking}
+                disabled={isWorking || !mfaIncluded}
                 className="mt-4 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-text shadow-theme-accent disabled:opacity-60"
               >
                 <ShieldCheck className="h-4 w-4" />
                 Configurar MFA
               </Button>
+              {!mfaIncluded && (
+                <p className="mt-3 text-sm font-medium text-warning">
+                  MFA no está incluido en el plan actual. Puedes revisar los planes en Facturación.
+                </p>
+              )}
             </div>
           ) : null}
 

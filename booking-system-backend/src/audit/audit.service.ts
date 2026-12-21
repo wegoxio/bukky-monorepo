@@ -1,26 +1,33 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, forwardRef, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { Brackets, EntityManager, Repository } from 'typeorm';
 import { AuditLog } from './entities/audit-log.entity';
 import { resolveAuditMessage } from './audit-message.utils';
 import { AuditLogListItem, CreateAuditLogInput, ListAuditLogsInput } from './types';
 import { CurrentJwtUser } from '../auth/types';
+import { BillingService } from '../billing/billing.service';
 
 @Injectable()
 export class AuditService {
   constructor(
     @InjectRepository(AuditLog)
     private readonly auditLogRepository: Repository<AuditLog>,
+    @Inject(forwardRef(() => BillingService))
+    private readonly billingService?: BillingService,
   ) {}
 
-  async log(input: CreateAuditLogInput): Promise<AuditLog> {
+  async log(input: CreateAuditLogInput, manager?: EntityManager): Promise<AuditLog> {
+    const repository = manager?.getRepository(AuditLog) ?? this.auditLogRepository;
     const resolvedMessage = resolveAuditMessage({
       action: input.action,
       message: input.message,
       metadata: input.metadata,
     });
 
-    const auditLog = this.auditLogRepository.create({
+    const auditLog = repository.create({
+      location_id:
+        input.location_id ??
+        (typeof input.metadata?.location_id === 'string' ? input.metadata.location_id : null),
       actor_user_id: input.actor_user_id,
       tenant_id: input.tenant_id,
       action: input.action,
@@ -32,7 +39,7 @@ export class AuditService {
       user_agent: input.user_agent ?? null,
     });
 
-    return this.auditLogRepository.save(auditLog);
+    return repository.save(auditLog);
   }
 
   async list(
@@ -62,6 +69,12 @@ export class AuditService {
       qb.andWhere('audit.tenant_id = :tenantId', {
         tenantId: currentUser.tenant_id,
       });
+      if (this.billingService) {
+        const entitlement = await this.billingService.getEntitlements(currentUser.tenant_id);
+        const days = Number(entitlement.features.audit_history_days ?? 30);
+        const cutoff = new Date(Date.now() - Math.max(1, days) * 86400000);
+        qb.andWhere('audit.created_at >= :entitlementCutoff', { entitlementCutoff: cutoff });
+      }
     } else if (input.tenant_id) {
       qb.andWhere('audit.tenant_id = :tenantId', {
         tenantId: input.tenant_id,
@@ -73,6 +86,9 @@ export class AuditService {
         actorUserId: input.actor_user_id,
       });
     }
+
+    if (input.location_id)
+      qb.andWhere('audit.location_id = :locationId', { locationId: input.location_id });
 
     if (input.action?.trim()) {
       qb.andWhere('audit.action = :action', {

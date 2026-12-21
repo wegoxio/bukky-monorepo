@@ -1,0 +1,812 @@
+[
+  {
+    "value": "AED",
+    "label": "AED · dírham de los Emiratos Árabes Unidos",
+    "initials": "AED"
+  },
+  {
+    "value": "AFN",
+    "label": "AFN · afgani afgano",
+    "initials": "؋"
+  },
+  {
+    "value": "ALL",
+    "label": "ALL · lek albanés",
+    "initials": "ALL"
+  },
+  {
+    "value": "AMD",
+    "label": "AMD · dram armenio",
+    "initials": "֏"
+  },
+  {
+    "value": "ANG",
+    "label": "ANG · florín antillano",
+    "initials": "ANG"
+  },
+  {
+    "value": "AOA",
+    "label": "AOA · kuanza angoleño",
+    "initials": "Kz"
+  },
+  {
+    "value": "ARS",
+    "label": "ARS · peso argentino",
+    "initials": "$"
+  },
+  {
+    "value": "AUD",
+    "label": "AUD · dólar australiano",
+    "initials": "$"
+  },
+  {
+    "value": "AWG",
+    "label": "AWG · florín arubeño",
+    "initials": "AWG"
+  },
+  {
+    "value": "AZN",
+    "label": "AZN · manat azerbaiyano",
+    "initials": "₼"
+  },
+  {
+    "value": "BAM",
+    "label": "BAM · marco convertible de Bosnia y Herzegovina",
+    "initials": "KM"
+  },
+  {
+    "value": "BBD",
+    "label": "BBD · dólar barbadense",
+    "initials": "$"
+  },
+  {
+    "value": "BDT",
+    "label": "BDT · taka bangladesí",
+    "initials": "৳"
+  },
+  {
+    "value": "BGN",
+    "label": "BGN · leva búlgara",
+    "initials": "BGN"
+  },
+  {
+    "value": "BHD",
+    "label": "BHD · dinar bareiní",
+    "initials": "BHD"
+  },
+  {
+    "value": "BIF",
+    "label": "BIF · franco burundés",
+    "initials": "BIF"
+  },
+  {
+    "value": "BMD",
+    "label": "BMD · dólar bermudeño",
+    "initials": "$"
+  },
+  {
+    "value": "BND",
+    "label": "BND · dólar bruneano",
+    "initials": "$"
+  },
+  {
+    "value": "BOB",
+    "label": "BOB · boliviano",
+    "initials": "Bs"
+  },
+  {
+    "value": "BRL",
+    "label": "BRL · real brasileño",
+    "initials": "R$"
+  },
+  {
+    "value": "BSD",
+    "label": "BSD · dólar bahameño",
+    "initials": "$"
+  },
+  {
+    "value": "BTN",
+    "label": "BTN · gultrum butanés",
+    "initials": "BTN"
+  },
+  {
+    "value": "BWP",
+    "label": "BWP · pula botsuano",
+    "initials": "P"
+  },
+  {
+    "value": "BYN",
+    "label": "BYN · rublo bielorruso",
+    "initials": "р."
+  },
+  {
+    "value": "BZD",
+    "label": "BZD · dólar beliceño",
+    "initials": "$"
+  },
+  {
+    "value": "CAD",
+    "label": "CAD · dólar canadiense",
+    "initials": "$"
+  },
+  {
+    "value": "CDF",
+    "label": "CDF · franco congoleño",
+    "initials": "CDF"
+  },
+  {
+    "value": "CHF",
+    "label": "CHF · franco suizo",
+    "initials": "CHF"
+  },
+  {
+    "value": "CLP",
+    "label": "CLP · peso chileno",
+    "initials": "$"
+  },
+  {
+    "value": "CNY",
+    "label": "CNY · yuan renminbi",
+    "initials": "¥"
+  },
+  {
+    "value": "COP",
+    "label": "COP · peso colombiano",
+    "initials": "$"
+  },
+  {
+    "value": "CRC",
+    "label": "CRC · colón costarricense",
+    "initials": "₡"
+  },
+  {
+    "value": "CUC",
+    "label": "CUC · peso cubano convertible",
+    "initials": "$"
+  },
+  {
+    "value": "CUP",
+    "label": "CUP · peso cubano",
+    "initials": "$"
+  },
+  {
+    "value": "CVE",
+    "label": "CVE · escudo de Cabo Verde",
+    "initials": "CVE"
+  },
+  {
+    "value": "CZK",
+    "label": "CZK · corona checa",
+    "initials": "Kč"
+  },
+  {
+    "value": "DJF",
+    "label": "DJF · franco yibutiano",
+    "initials": "DJF"
+  },
+  {
+    "value": "DKK",
+    "label": "DKK · corona danesa",
+    "initials": "kr"
+  },
+  {
+    "value": "DOP",
+    "label": "DOP · peso dominicano",
+    "initials": "$"
+  },
+  {
+    "value": "DZD",
+    "label": "DZD · dinar argelino",
+    "initials": "DZD"
+  },
+  {
+    "value": "EGP",
+    "label": "EGP · libra egipcia",
+    "initials": "EGP"
+  },
+  {
+    "value": "ERN",
+    "label": "ERN · nakfa eritreo",
+    "initials": "ERN"
+  },
+  {
+    "value": "ETB",
+    "label": "ETB · bir etíope",
+    "initials": "ETB"
+  },
+  {
+    "value": "EUR",
+    "label": "EUR · euro",
+    "initials": "€"
+  },
+  {
+    "value": "FJD",
+    "label": "FJD · dólar fiyiano",
+    "initials": "$"
+  },
+  {
+    "value": "FKP",
+    "label": "FKP · libra malvinense",
+    "initials": "£"
+  },
+  {
+    "value": "GBP",
+    "label": "GBP · libra esterlina",
+    "initials": "£"
+  },
+  {
+    "value": "GEL",
+    "label": "GEL · lari georgiano",
+    "initials": "₾"
+  },
+  {
+    "value": "GHS",
+    "label": "GHS · cedi ghanés",
+    "initials": "GH₵"
+  },
+  {
+    "value": "GIP",
+    "label": "GIP · libra gibraltareña",
+    "initials": "£"
+  },
+  {
+    "value": "GMD",
+    "label": "GMD · dalasi gambiano",
+    "initials": "GMD"
+  },
+  {
+    "value": "GNF",
+    "label": "GNF · franco guineano",
+    "initials": "FG"
+  },
+  {
+    "value": "GTQ",
+    "label": "GTQ · quetzal guatemalteco",
+    "initials": "Q"
+  },
+  {
+    "value": "GYD",
+    "label": "GYD · dólar guyanés",
+    "initials": "$"
+  },
+  {
+    "value": "HKD",
+    "label": "HKD · dólar hongkonés",
+    "initials": "$"
+  },
+  {
+    "value": "HNL",
+    "label": "HNL · lempira hondureño",
+    "initials": "L"
+  },
+  {
+    "value": "HRK",
+    "label": "HRK · kuna croata",
+    "initials": "kn"
+  },
+  {
+    "value": "HTG",
+    "label": "HTG · gurde haitiano",
+    "initials": "HTG"
+  },
+  {
+    "value": "HUF",
+    "label": "HUF · forinto húngaro",
+    "initials": "Ft"
+  },
+  {
+    "value": "IDR",
+    "label": "IDR · rupia indonesia",
+    "initials": "Rp"
+  },
+  {
+    "value": "ILS",
+    "label": "ILS · nuevo séquel israelí",
+    "initials": "₪"
+  },
+  {
+    "value": "INR",
+    "label": "INR · rupia india",
+    "initials": "₹"
+  },
+  {
+    "value": "IQD",
+    "label": "IQD · dinar iraquí",
+    "initials": "IQD"
+  },
+  {
+    "value": "IRR",
+    "label": "IRR · rial iraní",
+    "initials": "IRR"
+  },
+  {
+    "value": "ISK",
+    "label": "ISK · corona islandesa",
+    "initials": "kr"
+  },
+  {
+    "value": "JMD",
+    "label": "JMD · dólar jamaicano",
+    "initials": "$"
+  },
+  {
+    "value": "JOD",
+    "label": "JOD · dinar jordano",
+    "initials": "JOD"
+  },
+  {
+    "value": "JPY",
+    "label": "JPY · yen japonés",
+    "initials": "¥"
+  },
+  {
+    "value": "KES",
+    "label": "KES · chelín keniano",
+    "initials": "KES"
+  },
+  {
+    "value": "KGS",
+    "label": "KGS · som kirguís",
+    "initials": "⃀"
+  },
+  {
+    "value": "KHR",
+    "label": "KHR · riel camboyano",
+    "initials": "៛"
+  },
+  {
+    "value": "KMF",
+    "label": "KMF · franco comorense",
+    "initials": "CF"
+  },
+  {
+    "value": "KPW",
+    "label": "KPW · won norcoreano",
+    "initials": "₩"
+  },
+  {
+    "value": "KRW",
+    "label": "KRW · won surcoreano",
+    "initials": "₩"
+  },
+  {
+    "value": "KWD",
+    "label": "KWD · dinar kuwaití",
+    "initials": "KWD"
+  },
+  {
+    "value": "KYD",
+    "label": "KYD · dólar de las Islas Caimán",
+    "initials": "$"
+  },
+  {
+    "value": "KZT",
+    "label": "KZT · tengue kazajo",
+    "initials": "₸"
+  },
+  {
+    "value": "LAK",
+    "label": "LAK · kip laosiano",
+    "initials": "₭"
+  },
+  {
+    "value": "LBP",
+    "label": "LBP · libra libanesa",
+    "initials": "L£"
+  },
+  {
+    "value": "LKR",
+    "label": "LKR · rupia esrilanquesa",
+    "initials": "Rs"
+  },
+  {
+    "value": "LRD",
+    "label": "LRD · dólar liberiano",
+    "initials": "$"
+  },
+  {
+    "value": "LSL",
+    "label": "LSL · loti lesotense",
+    "initials": "LSL"
+  },
+  {
+    "value": "LYD",
+    "label": "LYD · dinar libio",
+    "initials": "LYD"
+  },
+  {
+    "value": "MAD",
+    "label": "MAD · dírham marroquí",
+    "initials": "MAD"
+  },
+  {
+    "value": "MDL",
+    "label": "MDL · leu moldavo",
+    "initials": "MDL"
+  },
+  {
+    "value": "MGA",
+    "label": "MGA · ariari malgache",
+    "initials": "Ar"
+  },
+  {
+    "value": "MKD",
+    "label": "MKD · dinar macedonio",
+    "initials": "MKD"
+  },
+  {
+    "value": "MMK",
+    "label": "MMK · kiat de Myanmar",
+    "initials": "K"
+  },
+  {
+    "value": "MNT",
+    "label": "MNT · tugrik mongol",
+    "initials": "₮"
+  },
+  {
+    "value": "MOP",
+    "label": "MOP · pataca macaense",
+    "initials": "MOP"
+  },
+  {
+    "value": "MRU",
+    "label": "MRU · uguiya mauritano",
+    "initials": "MRU"
+  },
+  {
+    "value": "MUR",
+    "label": "MUR · rupia mauriciana",
+    "initials": "Rs"
+  },
+  {
+    "value": "MVR",
+    "label": "MVR · rufiya maldiva",
+    "initials": "MVR"
+  },
+  {
+    "value": "MWK",
+    "label": "MWK · kuacha malauí",
+    "initials": "MWK"
+  },
+  {
+    "value": "MXN",
+    "label": "MXN · peso mexicano",
+    "initials": "$"
+  },
+  {
+    "value": "MYR",
+    "label": "MYR · ringit malasio",
+    "initials": "RM"
+  },
+  {
+    "value": "MZN",
+    "label": "MZN · metical mozambiqueño",
+    "initials": "MZN"
+  },
+  {
+    "value": "NAD",
+    "label": "NAD · dólar namibio",
+    "initials": "$"
+  },
+  {
+    "value": "NGN",
+    "label": "NGN · naira nigeriano",
+    "initials": "₦"
+  },
+  {
+    "value": "NIO",
+    "label": "NIO · córdoba oro",
+    "initials": "C$"
+  },
+  {
+    "value": "NOK",
+    "label": "NOK · corona noruega",
+    "initials": "kr"
+  },
+  {
+    "value": "NPR",
+    "label": "NPR · rupia nepalí",
+    "initials": "Rs"
+  },
+  {
+    "value": "NZD",
+    "label": "NZD · dólar neozelandés",
+    "initials": "$"
+  },
+  {
+    "value": "OMR",
+    "label": "OMR · rial omaní",
+    "initials": "OMR"
+  },
+  {
+    "value": "PAB",
+    "label": "PAB · balboa panameño",
+    "initials": "PAB"
+  },
+  {
+    "value": "PEN",
+    "label": "PEN · sol peruano",
+    "initials": "PEN"
+  },
+  {
+    "value": "PGK",
+    "label": "PGK · kina papú",
+    "initials": "PGK"
+  },
+  {
+    "value": "PHP",
+    "label": "PHP · peso filipino",
+    "initials": "₱"
+  },
+  {
+    "value": "PKR",
+    "label": "PKR · rupia pakistaní",
+    "initials": "Rs"
+  },
+  {
+    "value": "PLN",
+    "label": "PLN · esloti polaco",
+    "initials": "zł"
+  },
+  {
+    "value": "PYG",
+    "label": "PYG · guaraní paraguayo",
+    "initials": "₲"
+  },
+  {
+    "value": "QAR",
+    "label": "QAR · rial catarí",
+    "initials": "QAR"
+  },
+  {
+    "value": "RON",
+    "label": "RON · leu rumano",
+    "initials": "L"
+  },
+  {
+    "value": "RSD",
+    "label": "RSD · dinar serbio",
+    "initials": "RSD"
+  },
+  {
+    "value": "RUB",
+    "label": "RUB · rublo ruso",
+    "initials": "₽"
+  },
+  {
+    "value": "RWF",
+    "label": "RWF · franco ruandés",
+    "initials": "RF"
+  },
+  {
+    "value": "SAR",
+    "label": "SAR · rial saudí",
+    "initials": "SAR"
+  },
+  {
+    "value": "SBD",
+    "label": "SBD · dólar salomonense",
+    "initials": "$"
+  },
+  {
+    "value": "SCR",
+    "label": "SCR · rupia seychellense",
+    "initials": "SCR"
+  },
+  {
+    "value": "SDG",
+    "label": "SDG · libra sudanesa",
+    "initials": "SDG"
+  },
+  {
+    "value": "SEK",
+    "label": "SEK · corona sueca",
+    "initials": "kr"
+  },
+  {
+    "value": "SGD",
+    "label": "SGD · dólar singapurense",
+    "initials": "$"
+  },
+  {
+    "value": "SHP",
+    "label": "SHP · libra de Santa Elena",
+    "initials": "£"
+  },
+  {
+    "value": "SLE",
+    "label": "SLE · leona sierraleonesa",
+    "initials": "SLE"
+  },
+  {
+    "value": "SLL",
+    "label": "SLL · leona sierraleonesa (1964–2022)",
+    "initials": "SLL"
+  },
+  {
+    "value": "SOS",
+    "label": "SOS · chelín somalí",
+    "initials": "SOS"
+  },
+  {
+    "value": "SRD",
+    "label": "SRD · dólar surinamés",
+    "initials": "$"
+  },
+  {
+    "value": "SSP",
+    "label": "SSP · libra sursudanesa",
+    "initials": "£"
+  },
+  {
+    "value": "STN",
+    "label": "STN · dobra santotomense",
+    "initials": "Db"
+  },
+  {
+    "value": "SVC",
+    "label": "SVC · colón salvadoreño",
+    "initials": "SVC"
+  },
+  {
+    "value": "SYP",
+    "label": "SYP · libra siria",
+    "initials": "£"
+  },
+  {
+    "value": "SZL",
+    "label": "SZL · lilangeni esuatiní",
+    "initials": "SZL"
+  },
+  {
+    "value": "THB",
+    "label": "THB · bat tailandés",
+    "initials": "฿"
+  },
+  {
+    "value": "TJS",
+    "label": "TJS · somoni tayiko",
+    "initials": "TJS"
+  },
+  {
+    "value": "TMT",
+    "label": "TMT · manat turcomano",
+    "initials": "TMT"
+  },
+  {
+    "value": "TND",
+    "label": "TND · dinar tunecino",
+    "initials": "TND"
+  },
+  {
+    "value": "TOP",
+    "label": "TOP · paanga tongano",
+    "initials": "T$"
+  },
+  {
+    "value": "TRY",
+    "label": "TRY · lira turca",
+    "initials": "₺"
+  },
+  {
+    "value": "TTD",
+    "label": "TTD · dólar de Trinidad y Tobago",
+    "initials": "$"
+  },
+  {
+    "value": "TWD",
+    "label": "TWD · nuevo dólar taiwanés",
+    "initials": "NT$"
+  },
+  {
+    "value": "TZS",
+    "label": "TZS · chelín tanzano",
+    "initials": "TZS"
+  },
+  {
+    "value": "UAH",
+    "label": "UAH · grivna ucraniana",
+    "initials": "₴"
+  },
+  {
+    "value": "UGX",
+    "label": "UGX · chelín ugandés",
+    "initials": "UGX"
+  },
+  {
+    "value": "USD",
+    "label": "USD · dólar estadounidense",
+    "initials": "$"
+  },
+  {
+    "value": "UYU",
+    "label": "UYU · peso uruguayo",
+    "initials": "$"
+  },
+  {
+    "value": "UZS",
+    "label": "UZS · sum uzbeko",
+    "initials": "UZS"
+  },
+  {
+    "value": "VES",
+    "label": "VES · bolívar venezolano",
+    "initials": "Bs."
+  },
+  {
+    "value": "VND",
+    "label": "VND · dong vietnamita",
+    "initials": "₫"
+  },
+  {
+    "value": "VUV",
+    "label": "VUV · vatu vanuatense",
+    "initials": "VUV"
+  },
+  {
+    "value": "WST",
+    "label": "WST · tala samoano",
+    "initials": "WST"
+  },
+  {
+    "value": "XAF",
+    "label": "XAF · franco CFA de África Central",
+    "initials": "XAF"
+  },
+  {
+    "value": "XCD",
+    "label": "XCD · dólar del Caribe Oriental",
+    "initials": "$"
+  },
+  {
+    "value": "XCG",
+    "label": "XCG · florín caribeño",
+    "initials": "Cg."
+  },
+  {
+    "value": "XDR",
+    "label": "XDR · derechos especiales de giro",
+    "initials": "XDR"
+  },
+  {
+    "value": "XOF",
+    "label": "XOF · franco CFA de África Occidental",
+    "initials": "XOF"
+  },
+  {
+    "value": "XPF",
+    "label": "XPF · franco CFP",
+    "initials": "CFPF"
+  },
+  {
+    "value": "XSU",
+    "label": "XSU · XSU",
+    "initials": "XSU"
+  },
+  {
+    "value": "YER",
+    "label": "YER · rial yemení",
+    "initials": "YER"
+  },
+  {
+    "value": "ZAR",
+    "label": "ZAR · rand sudafricano",
+    "initials": "R"
+  },
+  {
+    "value": "ZMW",
+    "label": "ZMW · kuacha zambiano",
+    "initials": "ZK"
+  },
+  {
+    "value": "ZWG",
+    "label": "ZWG · oro zimbabuense",
+    "initials": "ZWG"
+  },
+  {
+    "value": "ZWL",
+    "label": "ZWL · dólar zimbabuense",
+    "initials": "ZWL"
+  }
+]

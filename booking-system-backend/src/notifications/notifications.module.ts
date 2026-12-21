@@ -1,14 +1,19 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TenantSettingsModule } from '../tenant-settings/tenant-settings.module';
 import { Tenant } from '../tenant/entities/tenant.entity';
+import { Location } from '../locations/entities/location.entity';
 import { NotificationsService } from './notifications.service';
 import { EMAIL_PROVIDER } from './providers/email-provider.interface';
 import { ResendEmailProvider } from './providers/resend-email.provider';
 
 @Module({
-  imports: [ConfigModule, TypeOrmModule.forFeature([Tenant]), TenantSettingsModule],
+  imports: [
+    ConfigModule,
+    TypeOrmModule.forFeature([Tenant, Location]),
+    forwardRef(() => TenantSettingsModule),
+  ],
   providers: [
     NotificationsService,
     ResendEmailProvider,

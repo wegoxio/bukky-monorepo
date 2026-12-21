@@ -1,4 +1,19 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  MaxFileSizeValidator,
+  Param,
+  ParseFilePipe,
+  Patch,
+  Post,
+  Query,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 
 import { ServicesService } from './services.service';
 import { CreateServiceDto } from './dto/create-service.dto';
@@ -57,5 +72,29 @@ export class ServicesController {
     @CurrentUser() currentUser: CurrentJwtUser,
   ) {
     return this.servicesService.toggleStatus(id, dto, currentUser);
+  }
+
+  @Post(':id/image')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 4 * 1024 * 1024, files: 1 },
+      fileFilter: (_request, file, callback) => {
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype?.toLowerCase())) {
+          callback(new BadRequestException('La imagen debe ser PNG, JPG o WEBP.'), false);
+          return;
+        }
+        callback(null, true);
+      },
+    }),
+  )
+  uploadImage(
+    @Param('id') id: string,
+    @UploadedFile(
+      new ParseFilePipe({ validators: [new MaxFileSizeValidator({ maxSize: 4 * 1024 * 1024 })] }),
+    )
+    file: { buffer: Buffer; mimetype: string; originalname?: string },
+    @CurrentUser() currentUser: CurrentJwtUser,
+  ) {
+    return this.servicesService.uploadImage(id, file, currentUser);
   }
 }

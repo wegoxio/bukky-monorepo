@@ -1,6 +1,8 @@
 'use client';
 
 import { useAuth } from '@/context/AuthContext';
+import { useCanConfigure } from '@/context/ProductAccessContext';
+import { useLocation } from '@/context/LocationContext';
 import BookingCalendarView from '@/modules/bookings/components/BookingCalendarView';
 import BookingDetailModal from '@/modules/bookings/components/BookingDetailModal';
 import BookingsCreateModal from '@/modules/bookings/components/BookingsCreateModal';
@@ -12,6 +14,7 @@ import SelectField, { type SelectOption } from '@/modules/ui/SelectField';
 import SectionHeader from '@/modules/ui/SectionHeader';
 import TableEditModal from '@/modules/ui/TableEditModal';
 import TableSkeleton from '@/modules/ui/TableSkeleton';
+import EmptyState from '@/modules/ui/EmptyState';
 import type {
   Booking,
   BookingSlot,
@@ -236,8 +239,10 @@ type LoadBookingsOverrides = Partial<{
 }>;
 
 export default function BookingsManagement() {
+  const { selectedLocationId } = useLocation();
   const bookingsRequestIdRef = useRef(0);
   const { token, user } = useAuth();
+  const canCreate = useCanConfigure();
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -373,6 +378,7 @@ export default function BookingsManagement() {
             : null;
         const response = await bookingsService.findAll(
           {
+            location_id: selectedLocationId || undefined,
             status: queryStatus || undefined,
             employee_id: queryEmployeeId || undefined,
             date: presentationMode === 'table' ? queryDate || undefined : undefined,
@@ -409,6 +415,7 @@ export default function BookingsManagement() {
       }
     },
     [
+      selectedLocationId,
       dateFilter,
       debouncedSearchQuery,
       employeeFilter,
@@ -446,7 +453,12 @@ export default function BookingsManagement() {
 
       setIsLoadingCalendarSchedule(true);
       try {
-        const schedule = await bookingsService.getEmployeeSchedule(employeeFilter, token);
+        if (!selectedLocationId) return;
+        const schedule = await bookingsService.getEmployeeSchedule(
+          employeeFilter,
+          selectedLocationId,
+          token,
+        );
         if (!isCancelled) setSelectedEmployeeSchedule(schedule);
       } catch {
         if (!isCancelled) setSelectedEmployeeSchedule(null);
@@ -460,7 +472,7 @@ export default function BookingsManagement() {
     return () => {
       isCancelled = true;
     };
-  }, [employeeFilter, presentationMode, token]);
+  }, [employeeFilter, presentationMode, selectedLocationId, token]);
 
   const pendingBookingsCount = useMemo(
     () =>
@@ -613,8 +625,9 @@ export default function BookingsManagement() {
   }, [updatingBookingId]);
 
   const openCreateModal = useCallback(() => {
+    if (!canCreate) return;
     setIsCreateModalOpen(true);
-  }, []);
+  }, [canCreate]);
 
   const closeCreateModal = useCallback(() => {
     setIsCreateModalOpen(false);
@@ -656,6 +669,7 @@ export default function BookingsManagement() {
       try {
         const availability = await bookingsService.getAvailability(
           {
+            location_id: booking.location_id,
             employee_id: booking.employee_id,
             service_ids: serviceIds,
             date,
@@ -1050,49 +1064,54 @@ export default function BookingsManagement() {
             />
           </div>
         ) : bookings.length === 0 ? (
-          <div className="mt-6 rounded-[28px] border border-dashed border-border bg-surface px-6 py-10 text-center">
-            <p className="text-base font-medium text-fg">
-              {hasActiveFilters
-                ? 'No hay resultados para los filtros actuales.'
+          <EmptyState
+            className="mt-6"
+            icon={CalendarDays}
+            title={
+              hasActiveFilters
+                ? 'No encontramos citas'
                 : bookingsTodayCount === 0
-                  ? 'No hay citas hoy.'
-                  : 'No hay citas registradas todavía.'}
-            </p>
-            <p className="mt-2 text-sm text-muted">
-              {hasActiveFilters
-                ? 'Limpia los filtros o ajusta la búsqueda para ver más resultados.'
-                : 'Crea una cita manual o comparte el enlace de reservas con tus clientes.'}
-            </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {hasActiveFilters ? (
+                  ? 'Tu agenda está libre hoy'
+                  : 'Aún no hay citas'
+            }
+            description={
+              hasActiveFilters
+                ? 'Limpia los filtros o ajusta la búsqueda para consultar otras reservas.'
+                : 'Crea una cita manual o comparte el enlace público para comenzar a llenar la agenda.'
+            }
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                {hasActiveFilters ? (
+                  <button
+                    type="button"
+                    onClick={handleClearFilters}
+                    className="rounded-xl border border-border bg-surface-soft px-4 py-2 text-sm font-medium text-fg"
+                  >
+                    Limpiar filtros
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  onClick={handleClearFilters}
-                  className="rounded-xl border border-border bg-surface-soft px-4 py-2 text-sm font-medium text-fg"
+                  onClick={openCreateModal}
+                  disabled={!canCreate}
+                  className="rounded-xl bg-accent px-4 py-2 text-sm font-medium text-accent-text shadow-theme-accent"
                 >
-                  Limpiar filtros
+                  Crear cita
                 </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="rounded-xl bg-accent px-4 py-2 text-sm font-medium text-accent-text shadow-theme-accent"
-              >
-                Crear cita
-              </button>
-              {tenantBookingPublicUrl ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleCopyTenantBookingUrl();
-                  }}
-                  className="rounded-xl border border-border bg-surface-soft px-4 py-2 text-sm font-medium text-fg"
-                >
-                  Compartir enlace
-                </button>
-              ) : null}
-            </div>
-          </div>
+                {tenantBookingPublicUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleCopyTenantBookingUrl();
+                    }}
+                    className="rounded-xl border border-border bg-surface-soft px-4 py-2 text-sm font-medium text-fg"
+                  >
+                    Compartir enlace
+                  </button>
+                ) : null}
+              </div>
+            }
+          />
         ) : (
           <div data-tour="bookings-table">
             <BookingsTable

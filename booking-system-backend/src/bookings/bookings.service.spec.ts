@@ -3,6 +3,7 @@ import { ConflictException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { Employee } from '../employees/entities/employee.entity';
 import { NotificationsService } from '../notifications/notifications.service';
+import { Location } from '../locations/entities/location.entity';
 import { Service } from '../services/entity/service.entity';
 import { Tenant } from '../tenant/entities/tenant.entity';
 import { BookingsService } from './bookings.service';
@@ -66,6 +67,7 @@ function createService(overrides: Partial<Service> = {}): Service {
 
 function createEmployee(service: Service, overrides: Partial<Employee> = {}): Employee {
   return {
+    owner_user_id: null,
     id: 'employee-1',
     created_at: new Date('2026-03-10T10:00:00.000Z'),
     updated_at: new Date('2026-03-10T10:00:00.000Z'),
@@ -263,10 +265,52 @@ describe('BookingsService manual creation', () => {
     };
 
     const dataSource = {
+      query: jest.fn().mockImplementation(async (sql: string) => {
+        if (sql.includes('service_locations')) return [{ service_id: serviceEntity.id }];
+        if (sql.includes('employee_locations')) return [{ exists: 1 }];
+        return [];
+      }),
+      getRepository: jest.fn((entity: unknown) => {
+        if (entity === Location) {
+          return {
+            findOneBy: jest.fn().mockResolvedValue({
+              id: '33333333-3333-4333-8333-333333333333',
+              tenant_id: 'tenant-1',
+              is_primary: true,
+              is_active: true,
+              timezone: 'America/Caracas',
+              is_public: true,
+              business_hours: Array.from({ length: 7 }, (_, day_of_week) => ({
+                day_of_week,
+                is_open: true,
+                intervals: [{ start: '00:00', end: '23:59' }],
+              })),
+            }),
+          };
+        }
+        throw new Error('Unexpected data source repository');
+      }),
       transaction:
         dataSourceOverrides?.transaction ??
         jest.fn(async (callback: (manager: any) => Promise<unknown>) =>
           callback({
+            find: jest.fn().mockResolvedValue([
+              {
+                id: 'payment-cash',
+                code: 'CASH',
+                name: 'Efectivo',
+                is_active: true,
+                requires_confirmation: false,
+                has_options: false,
+                currencies: ['USD'],
+                fields: [],
+                options: [],
+                instructions: '',
+                conditions: '',
+                icon_name: 'Banknote',
+                image_url: null,
+              },
+            ]),
             query: jest.fn().mockResolvedValue([]),
             getRepository: (entity: unknown) => {
               if (entity === Employee) return employeeManagerRepo;
@@ -299,6 +343,7 @@ describe('BookingsService manual creation', () => {
 
     const result = await service.createManualBooking(
       {
+        location_id: '33333333-3333-4333-8333-333333333333',
         employee_id: 'employee-1',
         service_ids: ['service-1'],
         start_at_utc: '2026-03-15T14:00:00.000Z',
@@ -318,6 +363,7 @@ describe('BookingsService manual creation', () => {
       expect.objectContaining({
         action: 'BOOKING_MANUAL_CREATED',
       }),
+      expect.objectContaining({ query: expect.any(Function) as unknown }),
     );
     expect(notificationsService.sendBookingLifecycleNotifications).not.toHaveBeenCalled();
   });
@@ -336,6 +382,7 @@ describe('BookingsService manual creation', () => {
 
     const result = await service.createManualBooking(
       {
+        location_id: '33333333-3333-4333-8333-333333333333',
         employee_id: 'employee-1',
         service_ids: ['service-1'],
         start_at_utc: '2026-03-19T14:00:00.000Z',
@@ -415,6 +462,7 @@ describe('BookingsService manual creation', () => {
           allow_overlap: true,
         }),
       }),
+      expect.objectContaining({ query: expect.any(Function) as unknown }),
     );
   });
 
@@ -521,6 +569,7 @@ describe('BookingsService manual creation', () => {
           status: 'CONFIRMED',
         }),
       }),
+      expect.objectContaining({ query: expect.any(Function) as unknown }),
     );
   });
 
@@ -713,6 +762,7 @@ describe('BookingsService manual creation', () => {
 
     const result = await service.getAvailability(
       {
+        location_id: '33333333-3333-4333-8333-333333333333',
         employee_id: 'employee-1',
         service_ids: ['service-1'],
         date: '2026-07-28',
@@ -778,6 +828,7 @@ describe('BookingsService manual creation', () => {
 
     const result = await service.getAvailability(
       {
+        location_id: '33333333-3333-4333-8333-333333333333',
         employee_id: 'employee-1',
         service_ids: ['service-1'],
         date: '2026-07-28',

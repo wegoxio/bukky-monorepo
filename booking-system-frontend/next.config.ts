@@ -2,6 +2,7 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  distDir: process.env.NEXT_BUILD_DIR || '.next',
   images: {
     remotePatterns: [
       {
@@ -20,6 +21,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: '/bookings/manage/:path*',
+        headers: [{ key: 'Cache-Control', value: 'no-store, private' }],
+      },
+      {
         source: '/:path*',
         headers: [
           {
@@ -36,7 +41,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Permissions-Policy',
-            value: 'camera=(), microphone=(), geolocation=(), payment=()',
+            value: 'camera=(), microphone=(), geolocation=(self), payment=()',
           },
         ],
       },

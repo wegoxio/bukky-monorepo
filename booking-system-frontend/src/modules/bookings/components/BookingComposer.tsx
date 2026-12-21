@@ -1,3 +1,5 @@
+import PaymentSelector from '@/modules/payments/PaymentSelector';
+import { type PaymentSnapshot } from '@/types/payment.types';
 import Avatar from '@/modules/ui/Avatar';
 import CalendarDatePicker from '@/modules/ui/CalendarDatePicker';
 import PhoneField from '@/modules/ui/PhoneField';
@@ -6,7 +8,7 @@ import type { Employee } from '@/types/employee.types';
 import type { Service } from '@/types/service.types';
 import { calculateEstimatedTotal } from '@/modules/bookings/utils/money';
 import { Clock3, UserRound } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 export type BookingCustomerFormState = {
   customer_name: string;
@@ -17,6 +19,8 @@ export type BookingCustomerFormState = {
 };
 
 type BookingComposerProps = {
+  payment: PaymentSnapshot | null;
+  onPaymentChange: (p: PaymentSnapshot | null) => void;
   services: Service[];
   selectedServiceIds: string[];
   onToggleService: (serviceId: string) => void;
@@ -72,6 +76,8 @@ function formatDuration(minutes: number | null) {
 }
 
 export default function BookingComposer({
+  payment,
+  onPaymentChange,
   services,
   selectedServiceIds,
   onToggleService,
@@ -98,6 +104,13 @@ export default function BookingComposer({
   wizardMode = false,
 }: BookingComposerProps): React.ReactNode {
   const [requestedStep, setRequestedStep] = useState(1);
+  const singleEmployee =
+    !isLoadingEligibleEmployees && eligibleEmployees.length === 1 ? eligibleEmployees[0] : null;
+  useEffect(() => {
+    if (singleEmployee && selectedEmployeeId !== singleEmployee.id)
+      onSelectEmployee(singleEmployee.id);
+  }, [singleEmployee, selectedEmployeeId, onSelectEmployee]);
+  const visibleSteps = singleEmployee ? [1, 3, 4] : [1, 2, 3, 4];
 
   const selectedServices = useMemo(
     () => services.filter((service) => selectedServiceIds.includes(service.id)),
@@ -106,7 +119,11 @@ export default function BookingComposer({
 
   const selectedService = selectedServices[0];
   const totalPrice = selectedService
-    ? calculateEstimatedTotal(selectedService.price, partySize, selectedService.pricing_model)
+    ? calculateEstimatedTotal(
+        payment?.unit_price ?? selectedService.price,
+        partySize,
+        selectedService.pricing_model,
+      )
     : '0.00';
   const partySizeOptions = selectedService
     ? Array.from({ length: Math.max(1, selectedService.max_party_size) }, (_, index) => index + 1)
@@ -119,18 +136,20 @@ export default function BookingComposer({
         : !selectedSlotStart
           ? 3
           : 4;
-  const currentStep = wizardMode ? Math.min(requestedStep, highestAllowedStep) : 1;
+  const boundedStep = Math.min(requestedStep, highestAllowedStep);
+  const currentStep = wizardMode ? (singleEmployee && boundedStep === 2 ? 3 : boundedStep) : 1;
+  const visibleStepNumber = visibleSteps.indexOf(currentStep) + 1;
 
   const canContinueCurrentStep =
     currentStep === 1
-      ? selectedServiceIds.length > 0
+      ? selectedServiceIds.length > 0 && !!payment
       : currentStep === 2
         ? selectedEmployeeId.length > 0
         : currentStep === 3
           ? Boolean(selectedSlotStart)
           : isReadyToSubmit;
 
-  const progressPercent = (currentStep / TOTAL_STEPS) * 100;
+  const progressPercent = (visibleStepNumber / visibleSteps.length) * 100;
 
   const servicesStep = (
     <div>
@@ -162,11 +181,18 @@ export default function BookingComposer({
           })}
         </div>
 
+        {selectedService && (
+          <PaymentSelector
+            choices={selectedService.payment_choices ?? []}
+            value={payment}
+            onChange={onPaymentChange}
+          />
+        )}
         {selectedServices.length > 0 ? (
           <div className="mt-3 grid gap-3 md:grid-cols-[1fr_180px] md:items-end">
             <p className="text-xs text-muted">
               {selectedServices.length} servicio(s) seleccionado(s). Total estimado: {totalPrice}{' '}
-              {selectedServices[0]?.currency ?? 'USD'}.
+              {payment?.currency ?? selectedServices[0]?.currency ?? 'USD'}.
               {selectedService?.pricing_model === 'PER_PERSON'
                 ? ' Precio por persona.'
                 : ' Precio fijo por reserva.'}
@@ -247,7 +273,8 @@ export default function BookingComposer({
   const scheduleStep = (
     <div>
       <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-surface-warning px-3 py-1 text-xs font-semibold text-warning">
-        3<span className="uppercase tracking-[0.14em]">Fecha y hora</span>
+        {singleEmployee ? 2 : 3}
+        <span className="uppercase tracking-[0.14em]">Fecha y hora</span>
       </div>
 
       <div className="rounded-2xl border border-border-soft bg-surface p-3">
@@ -311,7 +338,8 @@ export default function BookingComposer({
   const customerStep = (
     <div>
       <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-surface-warning px-3 py-1 text-xs font-semibold text-warning">
-        4<span className="uppercase tracking-[0.14em]">Cliente</span>
+        {singleEmployee ? 3 : 4}
+        <span className="uppercase tracking-[0.14em]">Cliente</span>
       </div>
 
       <div className="grid gap-3 rounded-2xl border border-border-soft bg-surface p-3 md:grid-cols-2">
@@ -415,7 +443,7 @@ export default function BookingComposer({
         <div className="mb-4 rounded-2xl border border-border-soft bg-surface px-4 py-3">
           <div className="flex items-center justify-between gap-3 text-xs">
             <span className="font-semibold uppercase tracking-[0.14em] text-warning">
-              Paso {currentStep} de {TOTAL_STEPS}
+              Paso {visibleStepNumber} de {visibleSteps.length}
             </span>
             <span className="text-fg-secondary">{STEP_TITLES[currentStep - 1]}</span>
           </div>
@@ -428,6 +456,9 @@ export default function BookingComposer({
         </div>
       ) : null}
 
+      {singleEmployee && wizardMode && (
+        <p className="text-sm text-muted">Profesional: {singleEmployee.name}</p>
+      )}
       <div className="space-y-5">
         {wizardMode ? (
           <div key={currentStep} style={{ animation: 'bookingWizardStepIn 220ms ease-out' }}>
@@ -436,7 +467,11 @@ export default function BookingComposer({
         ) : (
           <>
             {servicesStep}
-            {professionalStep}
+            {singleEmployee ? (
+              <p className="text-sm text-muted">Profesional: {singleEmployee.name}</p>
+            ) : (
+              professionalStep
+            )}
             {scheduleStep}
             {customerStep}
           </>
@@ -452,7 +487,9 @@ export default function BookingComposer({
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
               <button
                 type="button"
-                onClick={() => setRequestedStep((prev) => Math.max(1, prev - 1))}
+                onClick={() =>
+                  setRequestedStep(visibleSteps[Math.max(0, visibleSteps.indexOf(currentStep) - 1)])
+                }
                 disabled={currentStep === 1 || isSubmitting}
                 className="inline-flex items-center justify-center rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-medium text-fg-secondary transition hover:bg-surface-soft disabled:opacity-60"
               >
@@ -462,8 +499,14 @@ export default function BookingComposer({
               {currentStep < TOTAL_STEPS ? (
                 <button
                   type="button"
-                  onClick={() => setRequestedStep((prev) => Math.min(TOTAL_STEPS, prev + 1))}
-                  disabled={!canContinueCurrentStep || isSubmitting}
+                  onClick={() =>
+                    setRequestedStep(
+                      visibleSteps[
+                        Math.min(visibleSteps.length - 1, visibleSteps.indexOf(currentStep) + 1)
+                      ],
+                    )
+                  }
+                  disabled={!canContinueCurrentStep || isSubmitting || isLoadingEligibleEmployees}
                   className="inline-flex items-center justify-center rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-text shadow-theme-accent disabled:opacity-60"
                 >
                   Siguiente

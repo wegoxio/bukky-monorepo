@@ -66,7 +66,7 @@ export class AccountAccessService {
 
   async issueTenantAdminInvitation(
     user: User,
-    requestedBy: CurrentJwtUser,
+    requestedBy: Pick<CurrentJwtUser, 'sub'>,
   ): Promise<{ expires_at: Date }> {
     const freshUser = await this.loadUserWithTenant(user.id);
     return this.sendTenantAdminSetupLink(freshUser, {
@@ -179,6 +179,8 @@ export class AccountAccessService {
       id: string;
       name: string;
       slug: string;
+      operating_model: 'SOLO_PROVIDER' | 'TEAM';
+      setup_pending: boolean;
     };
     expires_at: Date;
     email_verified_at: Date;
@@ -208,6 +210,8 @@ export class AccountAccessService {
           id: user.tenant!.id,
           name: user.tenant!.name,
           slug: user.tenant!.slug,
+          operating_model: user.tenant!.operating_model,
+          setup_pending: Boolean(user.tenant!.setup_required && !user.tenant!.setup_completed_at),
         },
         expires_at: token.expires_at,
         email_verified_at: user.email_verified_at ?? now,

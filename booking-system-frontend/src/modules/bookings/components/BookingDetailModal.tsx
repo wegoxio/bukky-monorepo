@@ -1,4 +1,5 @@
 'use client';
+import { PaymentDetails } from '@/modules/payments/PaymentSelector';
 
 import { getPhoneDisplay } from '@/modules/phone/utils/phone';
 import Avatar from '@/modules/ui/Avatar';
@@ -292,6 +293,7 @@ export default function BookingDetailModal({
           <div className="rounded-3xl border border-border-soft bg-surface p-5">
             <h3 className="text-base font-semibold text-fg-strong">Servicios</h3>
             <div className="mt-4 space-y-3">
+              <PaymentDetails value={booking.payment_snapshot} />
               {booking.items.map((item) => (
                 <div
                   key={item.id}

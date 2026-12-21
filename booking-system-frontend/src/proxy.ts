@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
-const apiOrigin = apiUrl ? new URL(apiUrl).origin : '';
+const apiOrigin = apiUrl && !apiUrl.startsWith('/') ? new URL(apiUrl).origin : '';
 const turnstileOrigin = 'https://challenges.cloudflare.com';
+const mapOrigin = 'https://www.openstreetmap.org';
 
 export function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const isProduction = process.env.NODE_ENV === 'production';
+  const isSecureRequest = request.nextUrl.protocol === 'https:';
   const contentSecurityPolicy = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isProduction ? '' : " 'unsafe-eval'"} ${turnstileOrigin}`,
@@ -14,12 +16,12 @@ export function proxy(request: NextRequest) {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''} ${turnstileOrigin} https://*.challenges.cloudflare.com`,
-    `frame-src ${turnstileOrigin}`,
+    `frame-src ${turnstileOrigin} ${mapOrigin}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
-    ...(isProduction ? ['upgrade-insecure-requests'] : []),
+    ...(isProduction && isSecureRequest ? ['upgrade-insecure-requests'] : []),
   ].join('; ');
 
   const requestHeaders = new Headers(request.headers);

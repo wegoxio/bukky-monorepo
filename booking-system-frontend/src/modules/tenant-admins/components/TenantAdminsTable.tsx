@@ -34,8 +34,12 @@ function resolveStatus(tenant: TenantAdmin): {
     };
   }
 
+  if (tenant.tenant?.setup_required && !tenant.tenant.setup_completed_at)
+    return { label: 'Negocio en configuración', className: 'bg-surface-warning text-warning' };
+  if (tenant.tenant && !tenant.tenant.is_active)
+    return { label: 'Negocio deshabilitado', className: 'bg-surface-muted text-neutral' };
   return {
-    label: 'Activo',
+    label: 'Acceso habilitado',
     className: 'bg-surface-success text-success',
   };
 }

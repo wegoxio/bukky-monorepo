@@ -15,6 +15,7 @@ export const auditLogsService = {
   list: async (query: ListAuditLogsQuery, token: string): Promise<ListAuditLogsResponse> => {
     const queryString = toQueryString({
       tenant_id: query.tenant_id,
+      location_id: query.location_id,
       actor_user_id: query.actor_user_id,
       employee_id: query.employee_id,
       action: query.action,

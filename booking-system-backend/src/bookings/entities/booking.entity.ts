@@ -1,9 +1,12 @@
+import type { PaymentSnapshot } from '../../payment-methods/payment-method.entity';
 import { TenantBaseEntity } from '../../common/entities/tenant-base-entity';
 import { Employee } from '../../employees/entities/employee.entity';
 import { Tenant } from '../../tenant/entities/tenant.entity';
 import { User } from '../../users/entities/user.entity';
 import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
 import { BookingItem } from './booking-item.entity';
+import { Customer } from '../../customers/entities/customer.entity';
+import { Location } from '../../locations/entities/location.entity';
 
 @Entity('bookings')
 @Index('IDX_bookings_tenant_start', ['tenant_id', 'start_at_utc'])
@@ -18,6 +21,22 @@ import { BookingItem } from './booking-item.entity';
 @Index('IDX_bookings_tenant_status_start', ['tenant_id', 'status', 'start_at_utc'])
 @Index('IDX_bookings_tenant_source_start', ['tenant_id', 'source', 'start_at_utc'])
 export class Booking extends TenantBaseEntity {
+  @Column({ type: 'jsonb', nullable: true }) payment_snapshot?: PaymentSnapshot | null;
+  @Column({ type: 'uuid' }) location_id?: string;
+  @ManyToOne(() => Location, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'location_id' })
+  location?: Location;
+  @Index('IDX_bookings_customer_id')
+  @Column({ type: 'uuid', nullable: true })
+  customer_id?: string | null;
+
+  @ManyToOne(() => Customer, (customer) => customer.bookings, {
+    onDelete: 'SET NULL',
+    nullable: true,
+  })
+  @JoinColumn({ name: 'customer_id' })
+  customer?: Customer | null;
+
   @Column({ type: 'varchar', length: 128, nullable: true })
   idempotency_key: string | null;
 

@@ -4,6 +4,11 @@ node_modules/
 .git/
 .agents/
 .codex/
+.local/
+.playwright-cli/
+.next-ui-review/
+CODEX_ASTRA_CONTEXT.md
+docs/business-model-and-pricing.es.md
 .vscode/
 
 dist/

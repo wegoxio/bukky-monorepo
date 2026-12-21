@@ -36,6 +36,10 @@ export class AuditLog {
   @JoinColumn({ name: 'tenant_id' })
   tenant?: Tenant | null;
 
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  location_id?: string | null;
+
   // Acción: "TENANT_DISABLED", "RESOURCE_CREATED", etc.
   @Index()
   @Column({ type: 'varchar' })

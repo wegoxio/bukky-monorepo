@@ -33,6 +33,9 @@ function normalizeUuidArray(value: unknown): string[] {
 
 export class AvailabilityQueryDto {
   @IsUUID('4')
+  location_id: string;
+
+  @IsUUID('4')
   employee_id: string;
 
   @Transform(({ value }) => normalizeUuidArray(value))

@@ -23,7 +23,7 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_DB: bukky_ci
+          POSTGRES_DB: bukky_e2e
           POSTGRES_USER: bukky_ci
           POSTGRES_PASSWORD: bukky_ci_password
         ports: ['5432:5432']
@@ -41,13 +41,14 @@ jobs:
       DB_PORT: 5432
       DB_USER: bukky_ci
       DB_PASSWORD: bukky_ci_password
-      DB_NAME: bukky_ci
+      DB_NAME: bukky_e2e
       DB_SSL: false
       JWT_SECRET: ci-jwt-secret-with-minimum-length
       JWT_REFRESH_SECRET: ci-refresh-secret-with-minimum-length
       MFA_CHALLENGE_SECRET: ci-mfa-challenge-secret-with-minimum-length
       TURNSTILE_ENABLED: false
       RUN_DB_INTEGRATION: true
+      E2E_DATABASE_CONFIRMATION: bukky-e2e
       NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
       NEXT_PUBLIC_APP_DOMAIN: ${{ vars.NEXT_PUBLIC_APP_DOMAIN }}
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
@@ -67,10 +68,32 @@ jobs:
         run: pnpm run migration:run
       - run: pnpm ci:test:integration:backend
       - run: pnpm ci:test:e2e:backend
+      - name: Seed isolated business-flow fixtures
+        run: pnpm --filter booking-system seed:e2e
+      - name: Validate onboarding and operating models
+        run: pnpm --filter booking-system test:e2e -- --runInBand business-setup.e2e-spec.ts operating-model.e2e-spec.ts
+
+      - name: Validate administrator-preserving reset
+        env:
+          SUPERADMIN_EMAIL: admin@bukky.test
+          PGPASSWORD: bukky_ci_password
+        run: |
+          pnpm --filter booking-system db:reset -- --force --preserve-superadmin
+          test "$(psql -h localhost -U bukky_ci -d bukky_e2e -Atc "SELECT count(*) FROM users WHERE role = 'SUPER_ADMIN' AND is_active")" = "1"
+          test "$(psql -h localhost -U bukky_ci -d bukky_e2e -Atc 'SELECT count(*) FROM users')" = "1"
+          test "$(psql -h localhost -U bukky_ci -d bukky_e2e -Atc 'SELECT count(*) FROM tenants')" = "0"
+
+  browser-integration:
+    name: Validate browser flows
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/run-e2e.sh
 
   publish:
     name: Build and publish images
-    needs: validate
+    needs: [validate, browser-integration]
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 45

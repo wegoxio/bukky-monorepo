@@ -1,4 +1,5 @@
 'use client';
+import { useCanConfigure } from '@/context/ProductAccessContext';
 
 import Avatar from '@/modules/ui/Avatar';
 import type { Booking, BookingStatus, EmployeeScheduleResponse } from '@/types/booking.types';
@@ -246,6 +247,7 @@ export default function BookingCalendarView({
   onCreateBooking,
   onDropReschedule,
 }: BookingCalendarViewProps) {
+  const canCreate = useCanConfigure();
   const days =
     mode === 'month'
       ? buildMonthDays(cursorDate)
@@ -572,6 +574,7 @@ export default function BookingCalendarView({
           <button
             type="button"
             onClick={onCreateBooking}
+            disabled={!canCreate}
             className="inline-flex items-center gap-2 rounded-2xl bg-accent px-3 py-2 text-xs font-semibold text-accent-text shadow-theme-accent transition hover:brightness-105"
           >
             <Plus className="h-4 w-4" />

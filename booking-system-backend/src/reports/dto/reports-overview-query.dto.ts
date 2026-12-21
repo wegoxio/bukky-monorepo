@@ -28,6 +28,10 @@ function toOptionalTrimmedString(value: unknown): string | undefined {
 
 export class ReportsOverviewQueryDto {
   @IsOptional()
+  @IsUUID('4')
+  location_id?: string;
+
+  @IsOptional()
   @Transform(({ value }) => toOptionalTrimmedString(value))
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date_from?: string;

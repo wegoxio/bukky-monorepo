@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/mapped-types';
+import { OmitType, PartialType } from '@nestjs/mapped-types';
 import {
   IsBoolean,
   IsEmail,
@@ -10,7 +10,14 @@ import {
 } from 'class-validator';
 import { CreateTenantDto } from './create-tenant.dto';
 
-export class UpdateTenantDto extends PartialType(CreateTenantDto) {
+export class UpdateTenantDto extends PartialType(
+  OmitType(CreateTenantDto, [
+    'start_with_trial',
+    'initial_plan_id',
+    'initial_plan_interval',
+    'initial_plan_reason',
+  ] as const),
+) {
   @IsOptional()
   @IsBoolean()
   is_active?: boolean;

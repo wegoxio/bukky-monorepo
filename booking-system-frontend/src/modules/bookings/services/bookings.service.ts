@@ -17,6 +17,7 @@ import type {
   ReschedulePublicBookingPayload,
   SetEmployeeSchedulePayload,
   UpdateBookingStatusPayload,
+  UpdatePublicBookingDetailsPayload,
 } from '@/types/booking.types';
 import type { Employee } from '@/types/employee.types';
 
@@ -31,9 +32,28 @@ function toQueryString(params: Record<string, string | undefined>) {
 }
 
 export const bookingsService = {
-  findPublicServices: async (tenantSlug: string): Promise<PublicBookingService[]> => {
+  findPublicLocations: async (tenantSlug: string) =>
+    apiFetch<
+      Array<{
+        id: string;
+        name: string;
+        address_line: string;
+        city?: string | null;
+        timezone: string;
+        phone?: string | null;
+        arrival_instructions?: string | null;
+        latitude: string;
+        longitude: string;
+        is_primary: boolean;
+      }>
+    >(`/public/tenants/${encodeURIComponent(tenantSlug)}/bookings/locations`, { method: 'GET' }),
+
+  findPublicServices: async (
+    tenantSlug: string,
+    locationId?: string,
+  ): Promise<PublicBookingService[]> => {
     return apiFetch<PublicBookingService[]>(
-      `/public/tenants/${encodeURIComponent(tenantSlug)}/bookings/services`,
+      `/public/tenants/${encodeURIComponent(tenantSlug)}/bookings/services${toQueryString({ location_id: locationId })}`,
       {
         method: 'GET',
       },
@@ -43,9 +63,11 @@ export const bookingsService = {
   findPublicEligibleEmployees: async (
     tenantSlug: string,
     serviceIds: string[],
+    locationId: string,
   ): Promise<PublicBookingEmployee[]> => {
     const query = toQueryString({
       service_ids: serviceIds.join(','),
+      location_id: locationId,
     });
     return apiFetch<PublicBookingEmployee[]>(
       `/public/tenants/${encodeURIComponent(tenantSlug)}/bookings/eligible-employees${query}`,
@@ -61,6 +83,7 @@ export const bookingsService = {
   ): Promise<AvailabilityResponse> => {
     const queryString = toQueryString({
       employee_id: query.employee_id,
+      location_id: query.location_id,
       service_ids: query.service_ids.join(','),
       date: query.date,
       timezone: query.timezone,
@@ -129,9 +152,24 @@ export const bookingsService = {
     );
   },
 
-  findEligibleEmployees: async (serviceIds: string[], token: string): Promise<Employee[]> => {
+  updatePublicDetailsByToken: async (
+    token: string,
+    payload: UpdatePublicBookingDetailsPayload,
+  ): Promise<PublicBookingManagement> => {
+    return apiFetch<PublicBookingManagement>(
+      `/public/bookings/manage/${encodeURIComponent(token)}/details`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    );
+  },
+
+  findEligibleEmployees: async (
+    serviceIds: string[],
+    locationId: string,
+    token: string,
+  ): Promise<Employee[]> => {
     const query = toQueryString({
       service_ids: serviceIds.join(','),
+      location_id: locationId,
     });
     return apiFetch<Employee[]>(`/bookings/eligible-employees${query}`, {
       method: 'GET',
@@ -145,6 +183,7 @@ export const bookingsService = {
   ): Promise<AvailabilityResponse> => {
     const queryString = toQueryString({
       employee_id: query.employee_id,
+      location_id: query.location_id,
       service_ids: query.service_ids.join(','),
       date: query.date,
       timezone: query.timezone,
@@ -167,6 +206,8 @@ export const bookingsService = {
 
   findAll: async (query: ListBookingsQuery, token: string): Promise<ListBookingsResponse> => {
     const queryString = toQueryString({
+      tenant_id: query.tenant_id,
+      location_id: query.location_id,
       employee_id: query.employee_id,
       date: query.date,
       date_from: query.date_from,
@@ -193,12 +234,16 @@ export const bookingsService = {
 
   getEmployeeSchedule: async (
     employeeId: string,
+    locationId: string,
     token: string,
   ): Promise<EmployeeScheduleResponse> => {
-    return apiFetch<EmployeeScheduleResponse>(`/bookings/employees/${employeeId}/schedule`, {
-      method: 'GET',
-      token,
-    });
+    return apiFetch<EmployeeScheduleResponse>(
+      `/bookings/employees/${employeeId}/schedule${toQueryString({ location_id: locationId })}`,
+      {
+        method: 'GET',
+        token,
+      },
+    );
   },
 
   setEmployeeSchedule: async (

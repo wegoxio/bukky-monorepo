@@ -34,6 +34,9 @@ export function validateServiceForm(form: ServiceFormState): string | null {
   if (form.employee_ids.length === 0) {
     return 'Debes asignar al menos 1 empleado al servicio.';
   }
+  if (form.location_ids.length === 0) {
+    return 'Debes seleccionar al menos 1 sucursal donde se ofrecerá el servicio.';
+  }
   return null;
 }
 

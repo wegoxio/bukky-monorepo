@@ -8,6 +8,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { ReportsOverviewQueryDto } from './dto/reports-overview-query.dto';
 import { ReportsService } from './reports.service';
 import { ApiBearerAuth, ApiProduces, ApiTags } from '@nestjs/swagger';
+import { BillingService } from '../billing/billing.service';
 
 @ApiTags('Reports')
 @ApiBearerAuth('access-token')
@@ -15,10 +16,19 @@ import { ApiBearerAuth, ApiProduces, ApiTags } from '@nestjs/swagger';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('SUPER_ADMIN', 'TENANT_ADMIN')
 export class ReportsController {
-  constructor(private readonly reportsService: ReportsService) {}
+  constructor(
+    private readonly reportsService: ReportsService,
+    private readonly billingService: BillingService,
+  ) {}
 
   @Get('overview')
-  overview(@Query() query: ReportsOverviewQueryDto, @CurrentUser() currentUser: CurrentJwtUser) {
+  async overview(
+    @Query() query: ReportsOverviewQueryDto,
+    @CurrentUser() currentUser: CurrentJwtUser,
+  ) {
+    if (currentUser.role === 'TENANT_ADMIN' && currentUser.tenant_id) {
+      await this.billingService.assertFeature(currentUser.tenant_id, 'advanced_reports');
+    }
     return this.reportsService.getOverview(currentUser, query);
   }
 
@@ -29,6 +39,9 @@ export class ReportsController {
     @CurrentUser() currentUser: CurrentJwtUser,
     @Res() response: Response,
   ): Promise<void> {
+    if (currentUser.role === 'TENANT_ADMIN' && currentUser.tenant_id) {
+      await this.billingService.assertFeature(currentUser.tenant_id, 'excel_exports');
+    }
     const exported = await this.reportsService.buildExcelExport(currentUser, query);
 
     response.setHeader(

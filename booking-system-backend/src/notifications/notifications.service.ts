@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Booking } from '../bookings/entities/booking.entity';
@@ -6,6 +6,7 @@ import { S3StorageService } from '../tenant-settings/services/s3-storage.service
 import { TenantSettingsService } from '../tenant-settings/tenant-settings.service';
 import { Tenant } from '../tenant/entities/tenant.entity';
 import { Repository } from 'typeorm';
+import { Location } from '../locations/entities/location.entity';
 import { buildBookingLifecycleEmail } from './templates/booking-email.template';
 import { buildBookingCalendarAttachment } from './templates/booking-calendar.ics';
 import {
@@ -28,18 +29,44 @@ export class NotificationsService {
   constructor(
     @InjectRepository(Tenant)
     private readonly tenantsRepository: Repository<Tenant>,
+    @InjectRepository(Location)
+    private readonly locationsRepository: Repository<Location>,
+    @Inject(forwardRef(() => TenantSettingsService))
     private readonly tenantSettingsService: TenantSettingsService,
+    @Inject(forwardRef(() => S3StorageService))
     private readonly s3StorageService: S3StorageService,
     private readonly configService: ConfigService,
     @Inject(EMAIL_PROVIDER)
     private readonly emailProvider: EmailProvider,
   ) {}
 
+  async sendSystemEmail(input: {
+    to: MailRecipient;
+    subject: string;
+    html: string;
+    text: string;
+    idempotencyKey: string;
+  }): Promise<void> {
+    if (!this.configService.get<boolean>('MAIL_ENABLED', false)) {
+      this.logger.debug(`Skipping system email ${input.idempotencyKey}: MAIL_ENABLED=false`);
+      return;
+    }
+    await this.emailProvider.send({
+      ...input,
+      fromName: 'Bukky',
+      replyTo: this.configService.get<string>('MAIL_REPLY_TO_EMAIL') ?? null,
+    });
+  }
+
   async sendBookingLifecycleNotifications(
     booking: Booking,
     event: Extract<
       BookingNotificationEvent,
-      'BOOKING_CREATED' | 'BOOKING_COMPLETED' | 'BOOKING_CANCELLED'
+      | 'BOOKING_CREATED'
+      | 'BOOKING_CONFIRMED'
+      | 'BOOKING_RESCHEDULED'
+      | 'BOOKING_COMPLETED'
+      | 'BOOKING_CANCELLED'
     >,
     options: { managementToken?: string | null } = {},
   ): Promise<void> {
@@ -80,11 +107,13 @@ export class NotificationsService {
         });
       }
 
+      deliveries.sort(
+        (a, b) => Number(b.audience === 'CUSTOMER') - Number(a.audience === 'CUSTOMER'),
+      );
       const dedupedDeliveries = deliveries.filter(
         (delivery, index, list) =>
           list.findIndex(
             (candidate) =>
-              candidate.audience === delivery.audience &&
               candidate.recipient.email.toLowerCase() === delivery.recipient.email.toLowerCase(),
           ) === index,
       );
@@ -123,7 +152,9 @@ export class NotificationsService {
                 : null,
             idempotencyKey: this.buildBookingIdempotencyKey(
               event,
-              booking.id,
+              event === 'BOOKING_RESCHEDULED'
+                ? `${booking.id}:${booking.start_at_utc.toISOString()}`
+                : booking.id,
               delivery.audience,
               delivery.recipient.email,
             ),
@@ -133,7 +164,8 @@ export class NotificationsService {
 
       const failures = results.filter((result) => result.status === 'rejected');
       if (failures.length > 0) {
-        failures.forEach((failure, index) => {
+        results.forEach((failure, index) => {
+          if (failure.status !== 'rejected') return;
           const reason: unknown = failure.status === 'rejected' ? failure.reason : 'Unknown error';
           const recipient = dedupedDeliveries[index];
           this.logger.error(
@@ -269,11 +301,17 @@ export class NotificationsService {
   }> {
     const appPublicUrl = this.getAppPublicUrl();
 
-    const [tenant, settings] = await Promise.all([
+    const [tenant, settings, location] = await Promise.all([
       this.tenantsRepository.findOne({
         where: { id: booking.tenant_id },
       }),
       this.tenantSettingsService.findByTenantId(booking.tenant_id),
+      booking.location_id
+        ? this.locationsRepository.findOneBy({
+            id: booking.location_id,
+            tenant_id: booking.tenant_id,
+          })
+        : null,
     ]);
 
     if (!tenant) {
@@ -288,24 +326,30 @@ export class NotificationsService {
         tenantName: tenant.name,
         tenantSlug: tenant.slug,
         publicEmail: tenant.public_email,
-        phone: tenant.phone,
-        addressLine: tenant.address_line,
-        city: tenant.city,
-        state: tenant.state,
-        country: tenant.country,
-        postalCode: tenant.postal_code,
+        phone: location?.phone ?? tenant.phone,
+        addressLine: location?.address_line ?? tenant.address_line,
+        city: location?.city ?? tenant.city,
+        state: location?.state ?? tenant.state,
+        country: location?.country ?? tenant.country,
+        postalCode: location?.postal_code ?? tenant.postal_code,
         settingsUpdatedAt: settings.updated_at.toISOString(),
         logoKey: settings.logo_key,
         branding: settings.branding,
         theme: settings.theme,
       },
-      payload: this.buildBookingNotificationPayload(booking),
+      payload: this.buildBookingNotificationPayload(booking, location),
     };
   }
 
-  private buildBookingNotificationPayload(booking: Booking): BookingNotificationPayload {
+  private buildBookingNotificationPayload(
+    booking: Booking,
+    location: Location | null,
+  ): BookingNotificationPayload {
     return {
+      locationName: location?.name ?? null,
+      locationArrivalInstructions: location?.arrival_instructions ?? null,
       bookingId: booking.id,
+      updatedAt: booking.updated_at,
       status: booking.status as BookingNotificationPayload['status'],
       customerName: booking.customer_name,
       customerEmail: booking.customer_email,
@@ -316,6 +360,7 @@ export class NotificationsService {
       startAtUtc: booking.start_at_utc,
       endAtUtc: booking.end_at_utc,
       durationMinutes: booking.total_duration_minutes,
+      payment: booking.payment_snapshot,
       totalPrice: booking.total_price,
       currency: booking.currency,
       source: booking.source,
@@ -566,7 +611,7 @@ export class NotificationsService {
   }): Promise<void> {
     if (!this.configService.get<boolean>('MAIL_ENABLED', false)) {
       const nodeEnv = this.configService.get<string>('NODE_ENV', 'development');
-      if (nodeEnv === 'development') {
+      if (nodeEnv === 'development' || nodeEnv === 'test') {
         this.logger.warn(
           `MAIL_ENABLED=false. Link temporal para ${input.to.email}: ${input.fallbackUrl}`,
         );

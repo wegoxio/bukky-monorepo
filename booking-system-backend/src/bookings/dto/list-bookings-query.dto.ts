@@ -17,6 +17,14 @@ export const BOOKING_LIST_SORTS = ['created_desc', 'start_asc'] as const;
 export class ListBookingsQueryDto {
   @IsOptional()
   @IsUUID('4')
+  location_id?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  tenant_id?: string;
+
+  @IsOptional()
+  @IsUUID('4')
   employee_id?: string;
 
   @IsOptional()

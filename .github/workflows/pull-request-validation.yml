@@ -273,6 +273,19 @@ jobs:
       - name: Build frontend
         run: pnpm ci:build:frontend
 
+  browser-integration:
+    name: Browser integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ !github.event.pull_request.draft }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate isolated product flows
+        run: bash scripts/run-e2e.sh
+
   ci-required:
     name: CI Required
     runs-on: ubuntu-latest
@@ -287,6 +300,7 @@ jobs:
       - backend-integration
       - backend-e2e
       - builds
+      - browser-integration
 
     steps:
       - name: Evaluate required checks
@@ -314,7 +328,8 @@ jobs:
             "${{ needs.unit-tests.result }}" \
             "${{ needs.backend-integration.result }}" \
             "${{ needs.backend-e2e.result }}" \
-            "${{ needs.builds.result }}"; do
+            "${{ needs.builds.result }}" \
+            "${{ needs.browser-integration.result }}"; do
             if [[ "$result" != "success" ]]; then
               echo "::error::A required CI job did not pass. Result: $result"
               exit 1

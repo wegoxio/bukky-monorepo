@@ -1,3 +1,4 @@
+import type { PaymentSnapshot } from '../payment-methods/payment-method.entity';
 import type { BookingStatus } from '../bookings/bookings.constants';
 import type {
   TenantBrandingSettings,
@@ -5,7 +6,12 @@ import type {
 } from '../tenant-settings/tenant-settings.types';
 
 export type BookingNotificationEvent =
-  'BOOKING_CREATED' | 'BOOKING_COMPLETED' | 'BOOKING_CANCELLED' | 'BOOKING_REMINDER_DAY_BEFORE';
+  | 'BOOKING_CREATED'
+  | 'BOOKING_CONFIRMED'
+  | 'BOOKING_RESCHEDULED'
+  | 'BOOKING_COMPLETED'
+  | 'BOOKING_CANCELLED'
+  | 'BOOKING_REMINDER_DAY_BEFORE';
 
 export type BookingNotificationAudience = 'TENANT_ADMIN' | 'EMPLOYEE' | 'CUSTOMER';
 
@@ -38,7 +44,10 @@ export type BookingNotificationBusinessContext = {
 };
 
 export type BookingNotificationPayload = {
+  locationName?: string | null;
+  locationArrivalInstructions?: string | null;
   bookingId: string;
+  updatedAt?: Date;
   status: BookingStatus;
   customerName: string;
   customerEmail: string | null;
@@ -49,6 +58,7 @@ export type BookingNotificationPayload = {
   startAtUtc: Date;
   endAtUtc: Date;
   durationMinutes: number;
+  payment?: PaymentSnapshot | null;
   totalPrice: string;
   currency: string;
   source: string;

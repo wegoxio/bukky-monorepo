@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { Users2 } from 'lucide-react';
+import { ArrowLeft, Users2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import TenantAdminModalContent from '@/modules/tenant-admins/components/TenantAdminModalContent';
 import { tenantAdminsService } from '@/modules/tenant-admins/services/tenant-admins.service';
@@ -16,12 +16,15 @@ import type {
 } from '@/types/tenant-admin.types';
 import type { Tenant } from '@/types/tenant.types';
 import TableSkeleton from '@/modules/ui/TableSkeleton';
+import EmptyState from '@/modules/ui/EmptyState';
 import { validateTenantAdminCreateForm } from '@/utils/validation';
 import SectionHeader from '@/modules/ui/SectionHeader';
 import TableHeader from '@/modules/ui/TableHeader';
 import TenantsAdminsTable from './TenantAdminsTable';
 import { wait } from '@/utils/delay';
 import { toast } from 'react-hot-toast';
+import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 
 const emptyForm: TenantAdminFormState = {
   name: '',
@@ -31,6 +34,8 @@ const emptyForm: TenantAdminFormState = {
 };
 
 export default function TenantAdminsManagement() {
+  const searchParams = useSearchParams();
+  const scopedTenantId = searchParams.get('tenant_id') ?? '';
   const { token } = useAuth();
   const [tenantAdmins, setTenantAdmins] = useState<TenantAdmin[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -48,11 +53,6 @@ export default function TenantAdminsManagement() {
     useState<TenantAdmin | null>(null);
   const [isResendingInvitation, setIsResendingInvitation] = useState(false);
 
-  const activeTenantAdminsCount = useMemo(
-    () => tenantAdmins.filter((tenantAdmin) => tenantAdmin.is_active).length,
-    [tenantAdmins],
-  );
-
   const managedTenantsCount = useMemo(
     () => new Set(tenantAdmins.map((tenantAdmin) => tenantAdmin.tenant_id)).size,
     [tenantAdmins],
@@ -60,16 +60,14 @@ export default function TenantAdminsManagement() {
 
   const filteredTenantAdmins = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
-    if (!normalizedQuery) {
-      return tenantAdmins;
-    }
-
     return tenantAdmins.filter((tenantAdmin) => {
+      if (scopedTenantId && tenantAdmin.tenant_id !== scopedTenantId) return false;
+      if (!normalizedQuery) return true;
       const haystack =
         `${tenantAdmin.name} ${tenantAdmin.email} ${tenantAdmin.tenant?.name ?? ''}`.toLowerCase();
       return haystack.includes(normalizedQuery);
     });
-  }, [tenantAdmins, searchQuery]);
+  }, [tenantAdmins, searchQuery, scopedTenantId]);
 
   const loadData = useCallback(async () => {
     if (!token) return;
@@ -109,8 +107,8 @@ export default function TenantAdminsManagement() {
 
   const openCreateModal = () => {
     resetForm();
-    if (tenants.length > 0) {
-      setForm((prev) => ({ ...prev, tenant_id: tenants[0].id }));
+    if (scopedTenantId || tenants.length > 0) {
+      setForm((prev) => ({ ...prev, tenant_id: scopedTenantId || tenants[0].id }));
     }
     setIsModalOpen(true);
   };
@@ -249,27 +247,61 @@ export default function TenantAdminsManagement() {
     }
   };
 
+  const contextualAdmins = scopedTenantId
+    ? tenantAdmins.filter((admin) => admin.tenant_id === scopedTenantId)
+    : tenantAdmins;
+  const contextualActiveCount = contextualAdmins.filter((admin) => admin.is_active).length;
   const TenantsAdminStats = [
     {
       label: 'Admins',
-      value: tenantAdmins.length,
+      value: contextualAdmins.length,
     },
     {
-      label: 'Activos',
-      value: activeTenantAdminsCount,
+      label: 'Cuentas habilitadas',
+      value: contextualActiveCount,
+    },
+    {
+      label: 'Activaciones pendientes',
+      value: contextualAdmins.filter((admin) => admin.is_active && admin.access_state !== 'ACTIVE')
+        .length,
     },
     {
       label: 'Negocios cubiertos',
-      value: managedTenantsCount,
+      value: scopedTenantId ? 1 : managedTenantsCount,
     },
   ];
+  const scopedTenant = tenants.find((tenant) => tenant.id === scopedTenantId);
 
   return (
     <section data-tour="tenant-admins-page" className="space-y-4">
+      {scopedTenantId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/20 bg-accent-soft/30 px-5 py-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[.16em] text-accent">
+              Gestión del negocio
+            </p>
+            <p className="mt-1 font-semibold">{scopedTenant?.name ?? 'Negocio seleccionado'}</p>
+          </div>
+          <Link
+            href={`/tenants/${scopedTenantId}`}
+            className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold"
+          >
+            <ArrowLeft className="h-4 w-4" /> Volver al negocio
+          </Link>
+        </div>
+      )}
       <div data-tour="tenant-admins-summary">
         <SectionHeader
-          headerTitle="Administradores de negocio"
-          headerDescription="Gestiona cuentas administrativas por negocio y su estado de acceso."
+          headerTitle={
+            scopedTenantId
+              ? `Administradores de ${scopedTenant?.name ?? 'este negocio'}`
+              : 'Administradores de negocio'
+          }
+          headerDescription={
+            scopedTenantId
+              ? 'Gestiona exclusivamente las cuentas con acceso a este negocio.'
+              : 'Gestiona cuentas administrativas por negocio y su estado de acceso.'
+          }
           stats={TenantsAdminStats}
         />
       </div>
@@ -295,20 +327,22 @@ export default function TenantAdminsManagement() {
           {errorMessage ? (
             <p className="mt-4 text-sm text-danger">{errorMessage}</p>
           ) : filteredTenantAdmins.length === 0 ? (
-            <div className="mt-6 rounded-[28px] border border-dashed border-border bg-surface px-6 py-10 text-center">
-              <p className="text-base font-medium text-fg">
-                {tenantAdmins.length === 0
-                  ? 'No hay administradores registrados todavía.'
-                  : 'No hay resultados para esa búsqueda.'}
-              </p>
-              <p className="mt-2 text-sm text-muted">
-                {tenants.length === 0
-                  ? 'Primero debes crear al menos un negocio.'
+            <EmptyState
+              className="mt-6"
+              icon={Users2}
+              title={
+                tenantAdmins.length === 0
+                  ? 'Sin administradores asignados'
+                  : 'No encontramos administradores'
+              }
+              description={
+                tenants.length === 0
+                  ? 'Primero crea un negocio para poder invitar a su administrador.'
                   : tenantAdmins.length === 0
-                    ? 'Crea el primero para delegar administración por negocio.'
-                    : 'Prueba otro término o limpia el filtro actual.'}
-              </p>
-            </div>
+                    ? 'Invita al primer responsable para delegar la gestión del negocio.'
+                    : 'Prueba otro nombre o correo, o limpia el filtro actual.'
+              }
+            />
           ) : (
             <div data-tour="tenant-admins-table">
               <TenantsAdminsTable
@@ -338,7 +372,7 @@ export default function TenantAdminsManagement() {
         <TenantAdminModalContent
           form={form}
           tenants={tenants}
-          isEditing={!!editingId}
+          isEditing={!!editingId || !!scopedTenantId}
           onNameChange={handleNameChange}
           onEmailChange={handleEmailChange}
           onTenantChange={handleTenantChange}

@@ -39,6 +39,7 @@ type NormalizedReportsQuery = {
   groupBy: ReportGroupBy;
   tenantId: string | null;
   employeeId: string | null;
+  locationId: string | null;
   serviceId: string | null;
   source: ReportBookingSource | null;
   status: ReportBookingStatus | null;
@@ -118,6 +119,7 @@ export class ReportsService {
         group_by: filters.groupBy,
         tenant_id: filters.tenantId,
         employee_id: filters.employeeId,
+        location_id: filters.locationId,
         service_id: filters.serviceId,
         source: filters.source,
         status: filters.status,
@@ -206,6 +208,7 @@ export class ReportsService {
       groupBy,
       tenantId,
       employeeId: query.employee_id || null,
+      locationId: query.location_id || null,
       serviceId: query.service_id || null,
       source: query.source || null,
       status: query.status || null,
@@ -576,6 +579,10 @@ export class ReportsService {
       qb.andWhere(`${alias}.employee_id = :employeeId`, {
         employeeId: filters.employeeId,
       });
+    }
+
+    if (filters.locationId) {
+      qb.andWhere(`${alias}.location_id = :locationId`, { locationId: filters.locationId });
     }
 
     if (filters.source) {

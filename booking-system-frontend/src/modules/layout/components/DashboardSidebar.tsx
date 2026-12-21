@@ -1,4 +1,5 @@
 'use client';
+import { useProductAccess } from '@/context/ProductAccessContext';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -35,6 +36,7 @@ type DashboardSidebarProps = {
 };
 
 export default function DashboardSidebar({ items, isOpen, onClose }: DashboardSidebarProps) {
+  const { tenant } = useProductAccess();
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
@@ -103,7 +105,11 @@ export default function DashboardSidebar({ items, isOpen, onClose }: DashboardSi
                       isActive ? 'text-sidebar-active-text' : 'text-sidebar-text opacity-80'
                     }`}
                   />
-                  <span className="font-medium">{item.label}</span>
+                  <span className="font-medium">
+                    {item.href === '/employees' && tenant?.operating_model === 'SOLO_PROVIDER'
+                      ? 'Mi perfil profesional'
+                      : item.label}
+                  </span>
                 </Link>
               );
             })}

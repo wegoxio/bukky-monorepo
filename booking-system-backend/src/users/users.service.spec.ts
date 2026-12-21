@@ -35,6 +35,8 @@ function makeTenantAdmin(overrides: Partial<User> = {}): User {
     role: 'TENANT_ADMIN',
     tenant_id: 'tenant-id',
     tenant: {
+      operating_model: 'TEAM',
+      primary_owner_user_id: null,
       id: 'tenant-id',
       created_at: new Date('2026-01-01T00:00:00.000Z'),
       updated_at: new Date('2026-01-01T00:00:00.000Z'),
@@ -82,6 +84,7 @@ function createServiceTestBed(initialUser: User) {
     }),
   };
   const manager = {
+    query: jest.fn().mockResolvedValue([]),
     getRepository: jest.fn().mockImplementation((entity: typeof User | typeof AuthSession) => {
       if (entity === User) return transactionalUsersRepo;
       if (entity === AuthSession) return authSessionsRepo;

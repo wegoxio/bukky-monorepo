@@ -1,3 +1,4 @@
+import { useCanConfigure } from '@/context/ProductAccessContext';
 import { CalendarClock, Mail, Phone, UserRound } from 'lucide-react';
 import { Avatar as EmployeeAvatar } from '@/modules/employees/components/components/Avatar';
 import { getPhoneDisplay } from '@/modules/phone/utils/phone';
@@ -15,6 +16,7 @@ function EmployeesTable({
   onEdit,
   onOpenSchedule,
 }: EmployeesTableProps): React.ReactNode {
+  const canConfigure = useCanConfigure();
   return (
     <div className="mt-4">
       <div className="space-y-3 md:hidden">
@@ -75,6 +77,7 @@ function EmployeesTable({
                 <button
                   type="button"
                   onClick={() => onEdit(employee)}
+                  disabled={!canConfigure}
                   className="rounded-xl border border-border-strong bg-surface px-3 py-2 text-xs font-medium text-neutral transition-colors hover:bg-secondary-hover"
                 >
                   Editar
@@ -159,6 +162,7 @@ function EmployeesTable({
                       <button
                         type="button"
                         onClick={() => onEdit(employee)}
+                        disabled={!canConfigure}
                         className="rounded-xl border border-border-strong bg-surface px-3 py-2 text-xs font-medium text-neutral transition-colors hover:bg-secondary-hover"
                       >
                         Editar

@@ -1,0 +1,19 @@
+FROM mcr.microsoft.com/playwright:v1.65.1-noble
+
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+ENV CI=true
+
+RUN npm install --global pnpm@10.17.1
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY booking-system-backend/package.json booking-system-backend/package.json
+COPY booking-system-frontend/package.json booking-system-frontend/package.json
+RUN pnpm install --frozen-lockfile --filter booking-system-frontend...
+
+COPY booking-system-frontend ./booking-system-frontend
+WORKDIR /app/booking-system-frontend
+
+CMD ["pnpm", "test:e2e"]

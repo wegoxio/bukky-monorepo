@@ -87,6 +87,10 @@ function getSubject(
   customerName: string,
 ): string {
   switch (event) {
+    case 'BOOKING_CONFIRMED':
+      return `Cita confirmada en ${businessName}`;
+    case 'BOOKING_RESCHEDULED':
+      return `Nuevo horario de tu cita en ${businessName}`;
     case 'BOOKING_CREATED':
       return audience === 'CUSTOMER'
         ? `Tu cita en ${businessName} fue registrada`
@@ -114,6 +118,10 @@ function getHeadline(
   businessName: string,
 ): string {
   switch (event) {
+    case 'BOOKING_CONFIRMED':
+      return 'La cita ha sido confirmada';
+    case 'BOOKING_RESCHEDULED':
+      return 'La cita ha sido reprogramada';
     case 'BOOKING_CREATED':
       return audience === 'CUSTOMER'
         ? `Tu cita en ${businessName} ya quedó registrada`
@@ -140,6 +148,10 @@ function getIntro(
   audience: BookingNotificationAudience,
   booking: BookingNotificationPayload,
 ): string {
+  if (event === 'BOOKING_CONFIRMED')
+    return `La cita de ${booking.customerName} está confirmada. Consulta los detalles a continuación.`;
+  if (event === 'BOOKING_RESCHEDULED')
+    return `La cita de ${booking.customerName} tiene un nuevo horario. Utiliza la fecha y hora actualizadas que aparecen a continuación.`;
   if (event === 'BOOKING_CREATED' && audience === 'CUSTOMER') {
     return `Hola ${booking.customerName}, te compartimos el resumen de tu reserva para que tengas todos los detalles a mano.`;
   }
@@ -214,16 +226,20 @@ function buildGoogleMapsUrl(address: string): string {
 
 function buildCustomerBusinessInfoMarkup(input: {
   business: BookingNotificationBusinessContext;
+  booking: BookingNotificationPayload;
   primary: string;
   secondary: string;
   textPrimary: string;
   textSecondary: string;
   tertiary: string;
 }): string {
-  const { business, primary, secondary, textPrimary, textSecondary, tertiary } = input;
+  const { business, booking, primary, secondary, textPrimary, textSecondary, tertiary } = input;
   const address = formatBusinessAddress(business);
   const mapsUrl = address ? buildGoogleMapsUrl(address) : null;
   const contactRows = [
+    booking.locationName
+      ? `<div style="margin-top: 8px; font-size: 13px; line-height: 1.6; color: ${escapeHtml(textSecondary)};"><strong style="color: ${escapeHtml(textPrimary)};">Sucursal:</strong> ${escapeHtml(booking.locationName)}</div>`
+      : '',
     business.phone
       ? `<div style="margin-top: 8px; font-size: 13px; line-height: 1.6; color: ${escapeHtml(textSecondary)};"><strong style="color: ${escapeHtml(textPrimary)};">Teléfono:</strong> ${escapeHtml(business.phone)}</div>`
       : '',
@@ -232,6 +248,9 @@ function buildCustomerBusinessInfoMarkup(input: {
       : '',
     address
       ? `<div style="margin-top: 8px; font-size: 13px; line-height: 1.6; color: ${escapeHtml(textSecondary)};"><strong style="color: ${escapeHtml(textPrimary)};">Dirección:</strong> ${escapeHtml(address)}</div>`
+      : '',
+    booking.locationArrivalInstructions
+      ? `<div style="margin-top: 8px; font-size: 13px; line-height: 1.6; color: ${escapeHtml(textSecondary)};"><strong style="color: ${escapeHtml(textPrimary)};">Cómo llegar:</strong> ${escapeHtml(booking.locationArrivalInstructions)}</div>`
       : '',
   ].join('');
 
@@ -298,6 +317,7 @@ export function buildBookingLifecycleEmail(input: {
     audience === 'CUSTOMER'
       ? buildCustomerBusinessInfoMarkup({
           business,
+          booking,
           primary,
           secondary,
           textPrimary,
@@ -335,9 +355,9 @@ export function buildBookingLifecycleEmail(input: {
                 <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: separate; border-spacing: 0; background: ${escapeHtml(withAlpha(primary, 0.1))}; border: 1px solid ${escapeHtml(withAlpha(primary, 0.22))}; border-radius: 18px;">
                   <tr>
                     <td style="padding: 18px 20px;">
-                      <div style="font-size: 15px; font-weight: 800; color: ${escapeHtml(textPrimary)};">¿Necesitas cambiar la fecha?</div>
-                      <div style="margin-top: 7px; font-size: 13px; line-height: 1.7; color: ${escapeHtml(textSecondary)};">Puedes reprogramar esta cita desde un enlace seguro. El enlace es personal para esta reserva.</div>
-                      <a href="${escapeHtml(managementUrl)}" style="display: inline-block; margin-top: 14px; padding: 12px 18px; border-radius: 14px; background: ${escapeHtml(primary)}; color: #ffffff; font-size: 14px; font-weight: 800; text-decoration: none;">Reprogramar cita</a>
+                      <div style="font-size: 15px; font-weight: 800; color: ${escapeHtml(textPrimary)};">¿Necesitas corregir tus datos o cambiar la fecha?</div>
+                      <div style="margin-top: 7px; font-size: 13px; line-height: 1.7; color: ${escapeHtml(textSecondary)};">Gestiona esta cita desde un enlace seguro y personal. No lo compartas con terceros.</div>
+                      <a href="${escapeHtml(managementUrl)}" style="display: inline-block; margin-top: 14px; padding: 12px 18px; border-radius: 14px; background: ${escapeHtml(primary)}; color: #ffffff; font-size: 14px; font-weight: 800; text-decoration: none;">Gestionar mi cita</a>
                     </td>
                   </tr>
                 </table>
@@ -507,6 +527,7 @@ export function buildBookingLifecycleEmail(input: {
                       <div style="font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: ${escapeHtml(tertiary)};">Servicios incluidos</div>
                       <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-top: 12px; border-collapse: collapse;">
                         ${buildServicesMarkup(booking)}
+                        ${booking.payment ? `<tr><td colspan="2" style="padding:16px 0;white-space:pre-line">${escapeHtml([booking.payment.method_name, booking.payment.option_name, ...booking.payment.fields.map((f) => `${f.label}: ${f.value}`), booking.payment.instructions, booking.payment.conditions, 'La selección del método no acredita un pago realizado.'].filter(Boolean).join('\n'))}</td></tr>` : ''}
                       </table>
                       <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin-top: 14px;">
                         <tr>
@@ -570,9 +591,18 @@ export function buildBookingLifecycleEmail(input: {
     `Estado: ${statusLabel}`,
     `Duración: ${formatDuration(booking.durationMinutes)}`,
     `Total: ${formatMoney(booking.totalPrice, booking.currency)}`,
+    ...(booking.payment
+      ? [
+          booking.payment.method_name,
+          booking.payment.option_name ?? '',
+          ...booking.payment.fields.map((f) => `${f.label}: ${f.value}`),
+          booking.payment.instructions,
+          booking.payment.conditions,
+        ]
+      : []),
     booking.cancellationReason ? `Motivo: ${booking.cancellationReason}` : '',
     booking.notes ? `Notas: ${booking.notes}` : '',
-    managementUrl ? `Reprogramar cita: ${managementUrl}` : '',
+    managementUrl ? `Gestionar o corregir la cita: ${managementUrl}` : '',
     '',
     'Servicios:',
     ...booking.services.map(
@@ -582,6 +612,10 @@ export function buildBookingLifecycleEmail(input: {
     audience === 'CUSTOMER' ? '' : '',
     audience === 'CUSTOMER' ? 'Información para tu visita:' : '',
     audience === 'CUSTOMER' ? `Negocio: ${business.tenantName}` : '',
+    audience === 'CUSTOMER' && booking.locationName ? `Sucursal: ${booking.locationName}` : '',
+    audience === 'CUSTOMER' && booking.locationArrivalInstructions
+      ? `Indicaciones: ${booking.locationArrivalInstructions}`
+      : '',
     audience === 'CUSTOMER' && business.phone ? `Teléfono: ${business.phone}` : '',
     audience === 'CUSTOMER' && business.publicEmail ? `Correo: ${business.publicEmail}` : '',
     audience === 'CUSTOMER' && formatBusinessAddress(business)

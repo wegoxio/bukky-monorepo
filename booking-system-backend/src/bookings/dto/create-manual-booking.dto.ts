@@ -19,6 +19,14 @@ import {
 import { BOOKING_STATUSES } from '../bookings.constants';
 
 export class CreateManualBookingDto {
+  @IsOptional() @IsUUID('4') payment_method_id?: string;
+  @IsOptional() @IsUUID('4') payment_option_id?: string;
+  @IsOptional() @IsString() @Matches(/^[A-Z]{3}$/) payment_currency?: string;
+  @IsOptional() @IsString() @Matches(/^\d{1,8}(\.\d{1,2})?$/) expected_unit_price?: string;
+  @IsOptional()
+  @IsUUID('4')
+  location_id?: string;
+
   @IsUUID('4')
   employee_id: string;
 

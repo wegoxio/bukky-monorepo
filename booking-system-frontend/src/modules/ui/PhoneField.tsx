@@ -24,6 +24,7 @@ type PhoneFieldProps = {
   selectTriggerClassName?: string;
   inputClassName?: string;
   noteClassName?: string;
+  placeholder?: string;
 };
 
 export default function PhoneField({
@@ -40,6 +41,7 @@ export default function PhoneField({
   selectTriggerClassName = '',
   inputClassName = '',
   noteClassName = '',
+  placeholder,
 }: PhoneFieldProps): React.ReactNode {
   const normalizedLegacyValue = legacyValue?.trim() ?? '';
   const effectiveCountryIso2 = normalizePhoneCountryIso2(countryIso2 || DEFAULT_PHONE_COUNTRY_ISO2);
@@ -93,7 +95,7 @@ export default function PhoneField({
             onNationalNumberChange(nextValue);
           }}
           className={`h-12 w-full rounded-2xl border px-4 text-sm text-fg ${inputClassName}`.trim()}
-          placeholder={getPhoneInputPlaceholder(effectiveCountryIso2)}
+          placeholder={placeholder ?? getPhoneInputPlaceholder(effectiveCountryIso2)}
           maxLength={15}
         />
       </div>

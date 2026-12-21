@@ -12,6 +12,7 @@ import SectionHeader from '@/modules/ui/SectionHeader';
 import TableEditModal from '@/modules/ui/TableEditModal';
 import TableHeader from '@/modules/ui/TableHeader';
 import TableSkeleton from '@/modules/ui/TableSkeleton';
+import EmptyState from '@/modules/ui/EmptyState';
 import type { Employee } from '@/types/employee.types';
 import type { Service, ServiceFormState } from '@/types/service.types';
 import { wait } from '@/utils/delay';
@@ -23,9 +24,12 @@ import {
   toUpdateServicePayload,
 } from '../utils/service-form.utils';
 import { toast } from 'react-hot-toast';
+import { useLocation } from '@/context/LocationContext';
+import { locationsService } from '@/modules/locations/services/locations.service';
 
 export default function ServicesManagement() {
   const { token } = useAuth();
+  const { selectedLocationId, locations } = useLocation();
   const [services, setServices] = useState<Service[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -38,10 +42,16 @@ export default function ServicesManagement() {
   const [form, setForm] = useState<ServiceFormState>(emptyServiceForm);
   const [searchQuery, setSearchQuery] = useState('');
   const [employeeSearch, setEmployeeSearch] = useState('');
+  const [assignedServiceIds, setAssignedServiceIds] = useState<string[]>([]);
+  const [serviceImageFile, setServiceImageFile] = useState<File | null>(null);
 
   const activeEmployees = useMemo(
     () => employees.filter((employee) => employee.is_active),
     [employees],
+  );
+  const activeLocations = useMemo(
+    () => locations.filter((location) => location.is_active),
+    [locations],
   );
 
   const activeServicesCount = useMemo(
@@ -51,15 +61,18 @@ export default function ServicesManagement() {
 
   const filteredServices = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
-    if (!normalizedQuery) return services;
+    const scoped = selectedLocationId
+      ? services.filter((service) => assignedServiceIds.includes(service.id))
+      : services;
+    if (!normalizedQuery) return scoped;
 
-    return services.filter((service) => {
+    return scoped.filter((service) => {
       const employeeNames = service.employees.map((employee) => employee.name).join(' ');
       const haystack =
         `${service.name} ${service.description ?? ''} ${service.instructions ?? ''} ${employeeNames} ${service.currency}`.toLowerCase();
       return haystack.includes(normalizedQuery);
     });
-  }, [searchQuery, services]);
+  }, [assignedServiceIds, searchQuery, selectedLocationId, services]);
 
   const filteredEmployees = useMemo(() => {
     const normalizedQuery = employeeSearch.trim().toLowerCase();
@@ -87,13 +100,15 @@ export default function ServicesManagement() {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      const [servicesData, employeesData] = await Promise.all([
+      const [servicesData, employeesData, assignments] = await Promise.all([
         servicesService.findAll(token),
         employeesService.findAll(token),
+        selectedLocationId ? locationsService.assignments(selectedLocationId, token) : null,
       ]);
       await wait(600);
       setServices(servicesData);
       setEmployees(employeesData);
+      setAssignedServiceIds(assignments?.service_ids ?? servicesData.map((item) => item.id));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'No se pudo cargar información.';
       setErrorMessage(message);
@@ -101,7 +116,7 @@ export default function ServicesManagement() {
     } finally {
       setIsLoading(false);
     }
-  }, [token]);
+  }, [selectedLocationId, token]);
 
   useEffect(() => {
     void loadData();
@@ -109,9 +124,10 @@ export default function ServicesManagement() {
 
   const resetForm = useCallback(() => {
     setEditingId(null);
-    setForm(emptyServiceForm);
+    setForm({ ...emptyServiceForm, location_ids: [] });
     setFormError('');
     setEmployeeSearch('');
+    setServiceImageFile(null);
   }, []);
 
   const closeModal = useCallback(() => {
@@ -121,10 +137,19 @@ export default function ServicesManagement() {
 
   const openCreateModal = () => {
     resetForm();
+    const defaultLocation =
+      activeLocations.find((location) => location.id === selectedLocationId) ??
+      activeLocations.find((location) => location.is_primary) ??
+      activeLocations[0];
+    setForm({
+      ...emptyServiceForm,
+      location_ids: defaultLocation ? [defaultLocation.id] : [],
+    });
     setIsModalOpen(true);
   };
 
   const openEditModal = (service: Service) => {
+    setServiceImageFile(null);
     setEditingId(service.id);
     setForm(serviceToFormState(service));
     setFormError('');
@@ -144,6 +169,15 @@ export default function ServicesManagement() {
     });
   };
 
+  const handleLocationToggle = (locationId: string) => {
+    setForm((prev) => ({
+      ...prev,
+      location_ids: prev.location_ids.includes(locationId)
+        ? prev.location_ids.filter((id) => id !== locationId)
+        : [...prev.location_ids, locationId],
+    }));
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!token) return;
@@ -158,13 +192,16 @@ export default function ServicesManagement() {
     setIsSaving(true);
     setFormError('');
     try {
+      let saved: Service;
       if (editingId) {
-        await servicesService.update(editingId, toUpdateServicePayload(form), token);
+        saved = await servicesService.update(editingId, toUpdateServicePayload(form), token);
         toast.success('Servicio actualizado correctamente.');
       } else {
-        await servicesService.create(toCreateServicePayload(form), token);
+        const created = await servicesService.create(toCreateServicePayload(form), token);
+        saved = created;
         toast.success('Servicio creado correctamente.');
       }
+      if (serviceImageFile) await servicesService.uploadImage(saved.id, serviceImageFile, token);
       await loadData();
       closeModal();
     } catch (error) {
@@ -235,18 +272,26 @@ export default function ServicesManagement() {
           {errorMessage ? (
             <p className="mt-4 text-sm text-danger">{errorMessage}</p>
           ) : filteredServices.length === 0 ? (
-            <div className="mt-6 rounded-[28px] border border-dashed border-border bg-surface px-6 py-10 text-center">
-              <p className="text-base font-medium text-fg">
-                {services.length === 0
-                  ? 'No hay servicios registrados.'
-                  : 'No hay resultados para esa búsqueda.'}
-              </p>
-              <p className="mt-2 text-sm text-muted">
-                {services.length === 0
-                  ? 'Crea el primero para empezar a configurar reservas.'
-                  : 'Prueba otro termino o limpia el filtro actual.'}
-              </p>
-            </div>
+            <EmptyState
+              className="mt-6"
+              icon={Sparkles}
+              title={services.length === 0 ? 'Crea tu primer servicio' : 'No encontramos servicios'}
+              description={
+                services.length === 0
+                  ? 'Define precio, duración y profesionales para comenzar a recibir reservas.'
+                  : 'Prueba otro término o limpia el filtro actual.'
+              }
+              action={
+                services.length === 0 ? (
+                  <button
+                    onClick={openCreateModal}
+                    className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-text"
+                  >
+                    Crear servicio
+                  </button>
+                ) : null
+              }
+            />
           ) : (
             <div data-tour="services-table">
               <ServicesList
@@ -278,12 +323,16 @@ export default function ServicesManagement() {
           form={form}
           isEditing={!!editingId}
           activeEmployees={activeEmployees}
+          activeLocations={activeLocations}
           filteredEmployees={filteredEmployees}
           selectedEmployees={selectedEmployees}
           employeeSearch={employeeSearch}
           onFormChange={setForm}
           onEmployeeSearchChange={setEmployeeSearch}
           onEmployeeToggle={handleEmployeeToggle}
+          onLocationToggle={handleLocationToggle}
+          imageFile={serviceImageFile}
+          onImageFileChange={setServiceImageFile}
         />
       </TableEditModal>
     </section>

@@ -313,11 +313,12 @@ export class AuthController {
 
   @Post('tenant-admin/onboarding/complete')
   @Throttle({ default: { limit: 8, ttl: 60_000 } })
-  completeTenantAdminOnboarding(
+  async completeTenantAdminOnboarding(
     @Body() dto: CompleteTenantAdminOnboardingDto,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.accountAccessService.completeTenantAdminOnboarding(
+    const result = await this.accountAccessService.completeTenantAdminOnboarding(
       {
         token: dto.token,
         name: dto.name,
@@ -328,5 +329,17 @@ export class AuthController {
         user_agent: req.headers['user-agent'] ?? null,
       },
     );
+    const tokens = await this.authService.login(
+      { email: result.email, password: dto.password },
+      { ip: req.ip ?? null, user_agent: req.headers['user-agent'] ?? null },
+    );
+    if ('mfa_required' in tokens) return result;
+    this.authCookieService.setAuthCookies(
+      res,
+      tokens.refresh_token,
+      tokens.refresh_expires_at,
+      tokens.csrf_token,
+    );
+    return { ...result, access_token: tokens.access_token };
   }
 }

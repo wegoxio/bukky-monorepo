@@ -9,6 +9,7 @@ type MockRepo<T> = {
   findOne: jest.Mock;
   find: jest.Mock;
   save: jest.Mock;
+  update: jest.Mock;
   create: jest.Mock;
 };
 
@@ -17,12 +18,14 @@ function createRepoMock<T>(): MockRepo<T> {
     findOne: jest.fn(),
     find: jest.fn(),
     save: jest.fn(),
+    update: jest.fn(),
     create: jest.fn((input) => input),
   };
 }
 
 function createEmployee(overrides: Partial<Employee> = {}): Employee {
   return {
+    owner_user_id: null,
     id: 'employee-1',
     created_at: new Date('2026-03-10T10:00:00.000Z'),
     updated_at: new Date('2026-03-10T10:00:00.000Z'),

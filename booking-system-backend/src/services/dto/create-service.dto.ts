@@ -11,6 +11,7 @@ import {
   IsPositive,
   IsString,
   IsUUID,
+  IsUrl,
   Length,
   Matches,
   Max,
@@ -18,6 +19,10 @@ import {
 } from 'class-validator';
 
 export class CreateServiceDto {
+  @IsOptional() @IsArray() payment_prices?: unknown[];
+  @IsOptional() @IsArray() payment_rates?: unknown[];
+  @IsOptional() @IsUrl({ require_tld: false }) @Length(0, 2048) image_url?: string;
+  @IsOptional() @IsString() @Length(1, 64) icon_name?: string;
   @IsString()
   @IsNotEmpty()
   @Length(1, 120)
@@ -127,4 +132,10 @@ export class CreateServiceDto {
   @ArrayUnique()
   @IsUUID('4', { each: true })
   employee_ids: string[];
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  location_ids: string[];
 }

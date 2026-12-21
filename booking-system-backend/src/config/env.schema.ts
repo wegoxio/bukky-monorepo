@@ -74,7 +74,13 @@ export const envSchema = z
         parseCsvToArray,
         z.array(z.string().min(1)).min(1, 'CORS_ALLOWED_HEADERS requiere al menos 1 header'),
       )
-      .default(['Content-Type', 'Authorization', 'X-CSRF-Token', 'Idempotency-Key']),
+      .default([
+        'Content-Type',
+        'Authorization',
+        'X-CSRF-Token',
+        'Idempotency-Key',
+        'X-Bukky-Api-Key',
+      ]),
     CORS_ALLOWED_METHODS: z
       .preprocess(
         parseCsvToArray,
@@ -128,6 +134,7 @@ export const envSchema = z
     TURNSTILE_LOGIN_ACTION: z.string().min(1).default('login'),
     TURNSTILE_BOOKING_ACTION: z.string().min(1).default('booking_create'),
     TURNSTILE_BOOKING_RESCHEDULE_ACTION: z.string().min(1).default('booking_reschedule'),
+    TURNSTILE_BOOKING_MANAGE_ACTION: z.string().min(1).default('booking_manage'),
 
     // Auth security (login/session)
     AUTH_MAX_FAILED_ATTEMPTS: z.coerce.number().default(5),
@@ -153,6 +160,7 @@ export const envSchema = z
     // AWS S3 (tenant branding assets)
     AWS_REGION: z.string().optional(),
     AWS_S3_BUCKET: z.string().optional(),
+    BILLING_DOCUMENTS_S3_BUCKET: z.string().optional(),
     AWS_S3_PUBLIC_BASE_URL: z
       .preprocess(parseOptionalString, z.string().url().optional())
       .refine(isNotCloudFrontUrl, {
@@ -191,6 +199,9 @@ export const envSchema = z
     REMINDERS_MAX_ATTEMPTS: z.coerce.number().min(1).max(10).default(3),
     REMINDERS_RETRY_DELAY_MINUTES: z.coerce.number().min(1).max(1440).default(15),
     REMINDERS_PROCESSING_STALE_MINUTES: z.coerce.number().min(1).max(1440).default(10),
+    BILLING_SCHEDULER_ENABLED: envBoolean(true),
+    BILLING_LIFECYCLE_CRON: z.string().min(1).default('0 15 * * * *'),
+    BILLING_TIMEZONE: z.string().min(1).default('America/Caracas'),
   })
   .superRefine((value, ctx) => {
     if (value.TURNSTILE_ENABLED && !value.TURNSTILE_SECRET_KEY?.trim()) {

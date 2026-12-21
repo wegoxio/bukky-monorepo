@@ -83,12 +83,15 @@ export interface ResolveTenantAdminOnboardingResponse {
     id: string;
     name: string;
     slug: string;
+    operating_model: 'SOLO_PROVIDER' | 'TEAM';
+    setup_pending: boolean;
   };
   expires_at: string;
   email_verified_at: string;
 }
 
 export interface CompleteTenantAdminOnboardingResponse {
+  access_token?: string;
   success: true;
   email: string;
 }

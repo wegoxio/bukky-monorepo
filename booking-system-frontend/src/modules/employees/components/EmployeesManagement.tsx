@@ -1,4 +1,6 @@
 'use client';
+import { useProductAccess } from '@/context/ProductAccessContext';
+import SoloProfessionalProfile from './SoloProfessionalProfile';
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { UserRound } from 'lucide-react';
@@ -11,6 +13,7 @@ import SectionHeader from '@/modules/ui/SectionHeader';
 import TableEditModal from '@/modules/ui/TableEditModal';
 import TableHeader from '@/modules/ui/TableHeader';
 import TableSkeleton from '@/modules/ui/TableSkeleton';
+import EmptyState from '@/modules/ui/EmptyState';
 import {
   getPhoneSearchValue,
   hasStructuredPhoneValue,
@@ -26,6 +29,8 @@ import type {
 import { wait } from '@/utils/delay';
 import { validateEmployeeCreateForm } from '@/utils/validation';
 import { toast } from 'react-hot-toast';
+import { useLocation } from '@/context/LocationContext';
+import { locationsService } from '@/modules/locations/services/locations.service';
 
 const emptyForm: EmployeeFormState = {
   name: '',
@@ -43,6 +48,9 @@ const EMPLOYEE_AVATAR_ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image
 
 export default function EmployeesManagement() {
   const { token } = useAuth();
+  const { tenant } = useProductAccess();
+  const solo = tenant?.operating_model === 'SOLO_PROVIDER';
+  const { selectedLocationId, selectedLocation } = useLocation();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -54,6 +62,8 @@ export default function EmployeesManagement() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [selectedScheduleEmployeeId, setSelectedScheduleEmployeeId] = useState('');
+  const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<string[]>([]);
+  const [assignedServiceIds, setAssignedServiceIds] = useState<string[]>([]);
 
   const activeEmployeesCount = useMemo(
     () => employees.filter((employee) => employee.is_active).length,
@@ -64,10 +74,15 @@ export default function EmployeesManagement() {
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
     if (!normalizedQuery) {
-      return employees;
+      return selectedLocationId
+        ? employees.filter((employee) => assignedEmployeeIds.includes(employee.id))
+        : employees;
     }
 
-    return employees.filter((employee) => {
+    const scoped = selectedLocationId
+      ? employees.filter((employee) => assignedEmployeeIds.includes(employee.id))
+      : employees;
+    return scoped.filter((employee) => {
       const haystack = `${employee.name} ${employee.email} ${getPhoneSearchValue({
         display: employee.phone,
         nationalNumber: employee.phone_national_number,
@@ -75,16 +90,21 @@ export default function EmployeesManagement() {
       })}`.toLowerCase();
       return haystack.includes(normalizedQuery);
     });
-  }, [employees, searchQuery]);
+  }, [assignedEmployeeIds, employees, searchQuery, selectedLocationId]);
 
   const loadEmployees = useCallback(async () => {
     if (!token) return;
     setIsLoading(true);
     setErrorMessage('');
     try {
-      const data = await employeesService.findAll(token);
+      const [data, assignments] = await Promise.all([
+        employeesService.findAll(token),
+        selectedLocationId ? locationsService.assignments(selectedLocationId, token) : null,
+      ]);
       await wait(600);
       setEmployees(data);
+      setAssignedEmployeeIds(assignments?.employee_ids ?? data.map((item) => item.id));
+      setAssignedServiceIds(assignments?.service_ids ?? []);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'No se pudieron cargar empleados.';
       setErrorMessage(message);
@@ -92,7 +112,7 @@ export default function EmployeesManagement() {
     } finally {
       setIsLoading(false);
     }
-  }, [token]);
+  }, [selectedLocationId, token]);
 
   useEffect(() => {
     void loadEmployees();
@@ -191,6 +211,16 @@ export default function EmployeesManagement() {
         toast.success('Empleado actualizado correctamente.');
       } else {
         savedEmployee = await employeesService.create(basePayload, token);
+        if (selectedLocationId && !selectedLocation?.is_primary) {
+          await locationsService.updateAssignments(
+            selectedLocationId,
+            {
+              service_ids: assignedServiceIds,
+              employee_ids: [...new Set([...assignedEmployeeIds, savedEmployee.id])],
+            },
+            token,
+          );
+        }
         toast.success('Empleado creado correctamente.');
       }
 
@@ -220,17 +250,34 @@ export default function EmployeesManagement() {
     },
   ];
 
+  const owner =
+    employees.find((employee) => employee.owner_user_id === tenant?.primary_owner_user_id) ??
+    (employees.length === 1 ? employees[0] : undefined);
   return (
     <section data-tour="employees-page" className="space-y-4">
-      <div data-tour="employees-summary">
-        <SectionHeader
-          headerTitle="Empleados"
-          headerDescription="Gestiona el personal que atiende servicios y mantiene operativa la agenda."
-          stats={employeesStats}
-        />
-      </div>
+      {!solo && (
+        <div data-tour="employees-summary">
+          <SectionHeader
+            headerTitle={solo ? 'Mi perfil profesional' : 'Empleados'}
+            headerDescription={
+              solo
+                ? 'Configura tu perfil, servicios y horario. Para incorporar otro profesional, convierte el negocio a equipo.'
+                : 'Gestiona el personal que atiende servicios y mantiene operativa la agenda.'
+            }
+            stats={employeesStats}
+          />
+        </div>
+      )}
 
-      {isLoading ? (
+      {solo ? (
+        <SoloProfessionalProfile
+          employee={owner}
+          loading={isLoading}
+          error={errorMessage}
+          onEdit={openEditModal}
+          onSchedule={openScheduleModal}
+        />
+      ) : isLoading ? (
         <TableSkeleton />
       ) : (
         <div
@@ -245,6 +292,7 @@ export default function EmployeesManagement() {
               inputOnchange={setSearchQuery}
               buttonOnOpen={openCreateModal}
               buttonLabel="Crear empleado"
+              hideCreate={solo}
               searchPlaceholder="Buscar por nombre, correo o teléfono"
             />
           </div>
@@ -252,18 +300,20 @@ export default function EmployeesManagement() {
           {errorMessage ? (
             <p className="mt-4 text-sm text-danger">{errorMessage}</p>
           ) : filteredEmployees.length === 0 ? (
-            <div className="mt-6 rounded-[28px] border border-dashed border-border bg-surface px-6 py-10 text-center">
-              <p className="text-base font-medium text-fg">
-                {employees.length === 0
-                  ? 'No hay empleados registrados todavía.'
-                  : 'No hay resultados para esa búsqueda.'}
-              </p>
-              <p className="mt-2 text-sm text-muted">
-                {employees.length === 0
-                  ? 'Crea el primero para comenzar a asignar servicios.'
-                  : 'Prueba otro término o limpia el filtro actual.'}
-              </p>
-            </div>
+            <EmptyState
+              className="mt-6"
+              icon={UserRound}
+              title={
+                employees.length === 0
+                  ? 'Añade tu primer profesional'
+                  : 'No encontramos profesionales'
+              }
+              description={
+                employees.length === 0
+                  ? 'Crea el equipo que atenderá tus servicios y configura después sus horarios.'
+                  : 'Prueba otro nombre, correo o teléfono, o limpia el filtro actual.'
+              }
+            />
           ) : (
             <div data-tour="employees-table">
               <EmployeesTable
@@ -278,9 +328,11 @@ export default function EmployeesManagement() {
 
       <TableEditModal
         isOpen={isModalOpen}
-        badgeLabel={editingId ? 'Editar empleado' : 'Nuevo empleado'}
+        badgeLabel={
+          solo ? 'Mi perfil profesional' : editingId ? 'Editar empleado' : 'Nuevo empleado'
+        }
         badgeIcon={<UserRound className="h-3.5 w-3.5" />}
-        title={editingId ? 'Editar empleado' : 'Crear empleado'}
+        title={solo ? 'Editar mi perfil' : editingId ? 'Editar empleado' : 'Crear empleado'}
         description="Mantén actualizada la información del equipo desde un flujo simple."
         helperText="Esta acción editará la información del usuario permanentemente."
         errorMessage={formError}

@@ -6,8 +6,9 @@ test('métodos predeterminados y configuración visible', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Métodos de pago', exact: true })).toBeVisible();
   for (const name of ['Efectivo', 'Zelle', 'Pago móvil', 'Transferencia bancaria', 'Seguro médico'])
     await expect(page.getByRole('button', { name: new RegExp(name) }).last()).toBeVisible();
-  await page.getByRole('button', { name: /Pago móvil.*Deshabilitado/ }).click();
+  await page.getByRole('button', { name: /Editar Pago móvil$/ }).click();
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Pago móvil');
+  await page.getByRole('tab', { name: 'Datos para pagar', exact: true }).click();
   await expect(page.getByLabel('Nombre del dato').first()).toHaveValue('Banco');
   await expect(page.getByText('Datos visibles al cliente', { exact: true })).toBeVisible();
 });

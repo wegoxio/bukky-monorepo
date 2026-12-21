@@ -90,6 +90,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh scripts/run-e2e.sh
+      - name: Save browser diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-diagnostics
+          path: .local/e2e-artifacts
+          retention-days: 7
+          include-hidden-files: true
 
   publish:
     name: Build and publish images

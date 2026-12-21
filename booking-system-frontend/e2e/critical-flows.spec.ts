@@ -51,10 +51,14 @@ test.describe('flujos críticos del negocio', () => {
       .filter({ hasText: /sede principal e2e/i })
       .getByRole('button', { name: /gestionar/i })
       .click();
-    await expect(page.getByText(/horario de atenci/i)).toBeVisible();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('tab', { name: 'Horarios', exact: true }).click();
+    await expect(dialog.getByLabel('Apertura Lunes 1', { exact: true })).toBeVisible();
+    await dialog.getByRole('tab', { name: 'Servicios', exact: true }).click();
     await expect(page.getByRole('heading', { name: /capacidad operativa/i })).toBeVisible();
     await expect(page.getByText(/consulta e2e/i)).toBeVisible();
-    await expect(page.getByText(/profesional e2e/i)).toBeVisible();
+    await dialog.getByRole('tab', { name: 'Profesionales', exact: true }).click();
+    await expect(dialog.getByText(/profesional e2e/i)).toBeVisible();
   });
 
   test('facturación expone plan, consumo, facturas y solicitudes de cambio', async ({ page }) => {

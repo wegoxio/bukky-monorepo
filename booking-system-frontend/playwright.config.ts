@@ -24,6 +24,7 @@ export default defineConfig({
   // The isolated seed is intentionally shared and some billing scenarios
   // mutate it. Serial execution keeps those journeys deterministic.
   workers: 1,
+  maxFailures: process.env.CI ? 5 : undefined,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['html', { open: 'never' }], ['list']] : 'list',

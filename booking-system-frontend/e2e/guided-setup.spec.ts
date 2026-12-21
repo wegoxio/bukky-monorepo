@@ -4,6 +4,8 @@ test.describe('Alta guiada obligatoria', () => {
   test.describe.configure({ retries: 0 });
   for (const mode of ['solo', 'team']) {
     test(`${mode}: invitación hasta agenda disponible`, async ({ page }, info) => {
+      // This journey activates an account and persists every onboarding step.
+      test.setTimeout(120_000);
       test.skip(process.env.E2E_ALLOW_WRITES !== 'true', 'Solo stack aislado.');
       const device = info.project.name.includes('mobile') ? 'mobile' : 'desktop';
       const slug = `setup-${mode}-${device}`;

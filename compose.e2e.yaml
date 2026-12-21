@@ -132,6 +132,9 @@ services:
     networks: [e2e]
 
   playwright-e2e:
+    volumes:
+      - ./.local/e2e-artifacts/results:/app/booking-system-frontend/test-results
+      - ./.local/e2e-artifacts/report:/app/booking-system-frontend/playwright-report
     build:
       context: .
       dockerfile: booking-system-frontend/Dockerfile.e2e

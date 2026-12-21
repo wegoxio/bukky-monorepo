@@ -56,7 +56,7 @@ export default function ServicePaymentEditor({
       {error && <p role="alert">{error}</p>}
       {bases.map((p, i) => (
         <div key={i} className="flex flex-wrap gap-2">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-36">
             <CurrencySelect
               label="Moneda del precio base"
               value={p.currency}
@@ -76,7 +76,7 @@ export default function ServicePaymentEditor({
             min="0"
             max="99999999.99"
             step="0.01"
-            className={style}
+            className={style + ' w-32 max-w-full'}
             value={p.price}
             onChange={(e) =>
               onChange(

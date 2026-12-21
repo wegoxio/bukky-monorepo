@@ -60,6 +60,8 @@ No se modificaron los datos locales del negocio, contratos del backend ni migrac
 
 La zona horaria es un selector IANA y UTC; permite elegir una zona distinta a la del dispositivo. También se reutiliza en el perfil de facturación. Las monedas utilizan `CurrencySelect`, con símbolo, código y nombre; no aceptan texto libre ni duplicados. El catálogo está congelado en `currency-options.json` y `currency-catalog.ts`: deben actualizarse juntos, para evitar diferencias entre versiones de Node y navegadores. El servidor rechaza códigos inventados como GSD.
 
+Los selectores de moneda (`CurrencySelect` y `CurrencyMultiSelect`) usan `SearchableSelect`: un desplegable con buscador que encuentra por código, por nombre o por símbolo, ignorando mayúsculas y tildes. El disparador conserva el papel de `combobox`, el buscador recibe el foco al abrirse y las flechas con Enter eligen la opción resaltada. El catálogo completo se mantiene filtrado, sin paginado ni texto libre. El portal se coloca dentro del diálogo abierto cuando el selector se usa dentro de un `dialog` nativo, igual que `SelectField`.
+
 El editor de métodos reemplaza el listado mientras se edita, separa General, Instrucciones e imagen, Datos para pagar y Opciones, y bloquea la navegación del asistente hasta guardar o cancelar. Los precios muestran una sección desplegable por método; la configuración general ya no se incrusta debajo. En Servicios se abre la gestión de métodos en otra pestaña, con un botón para actualizar al regresar.
 
 ## Validación de selectores y separación de pagos — 18/12/2026

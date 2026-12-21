@@ -1,7 +1,8 @@
 'use client';
 import { X } from 'lucide-react';
-import SelectField from './SelectField';
+import SearchableSelect from './SearchableSelect';
 import options from './currency-options.json';
+import { currencySearchText } from './CurrencySelect';
 export default function CurrencyMultiSelect({
   value,
   onChange,
@@ -31,13 +32,17 @@ export default function CurrencyMultiSelect({
           </span>
         ))}
       </div>
-      <SelectField
+      <SearchableSelect
         ariaLabel="Añadir moneda"
         value=""
         disabled={value.length >= 12}
         onValueChange={(code) => onChange([...value, code])}
         placeholder="Añadir moneda"
+        searchPlaceholder="Busca por código o nombre de la moneda"
+        emptyMessage="No encontramos esa moneda. Prueba con el código, por ejemplo VES."
         options={options.filter((o) => !value.includes(o.value))}
+        getSearchText={currencySearchText}
+        showVisual={false}
       />
       <p className="text-xs text-muted">
         Conserva al menos una moneda. Los precios se definen en cada servicio.

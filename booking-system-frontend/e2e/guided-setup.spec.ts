@@ -81,6 +81,16 @@ test.describe('Alta guiada obligatoria', () => {
       await expect(page.getByLabel('Moneda del precio base')).toBeVisible();
       await page.reload();
       await expect(page.getByLabel('Moneda del precio base')).toHaveAttribute('role', 'combobox');
+      // El selector de monedas trae buscador: se encuentra la moneda por código o por nombre.
+      await page.getByLabel('Moneda del precio base').click();
+      const currencySearch = page.getByLabel('Busca por código o nombre de la moneda');
+      await expect(currencySearch).toBeFocused();
+      await currencySearch.fill('usd');
+      await expect(page.getByRole('option', { name: /USD/ })).toBeVisible();
+      await currencySearch.fill('d[oó]lar estadounidense');
+      await expect(page.getByRole('option', { name: /d[oó]lar estadounidense/i })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
       await page.getByLabel('Precio base', { exact: true }).fill('25');
       await page.getByRole('button', { name: 'Guardar y continuar', exact: true }).click();
       await expect(

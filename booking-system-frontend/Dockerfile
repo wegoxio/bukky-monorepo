@@ -63,8 +63,9 @@ RUN pnpm run build
 RUN set -eux; \
     echo "Contenido standalone generado:"; \
     find .next/standalone -maxdepth 6 -type f -name "server.js" -print; \
-    SERVER_FILE="$(find .next/standalone -type f -name "server.js" -print -quit)"; \
-    test -n "$SERVER_FILE"; \
+    SERVER_FILE=".next/standalone/booking-system-frontend/server.js"; \
+    if [ ! -f "$SERVER_FILE" ]; then SERVER_FILE=".next/standalone/server.js"; fi; \
+    test -f "$SERVER_FILE"; \
     SERVER_DIR="$(dirname "$SERVER_FILE")"; \
     mkdir -p "$SERVER_DIR/.next"; \
     cp -r public "$SERVER_DIR/public"; \

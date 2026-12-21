@@ -1,4 +1,6 @@
 'use client';
+import { Building2 as PageIcon } from 'lucide-react';
+import PageHeader from '@/modules/ui/PageHeader';
 import { useCanConfigure } from '@/context/ProductAccessContext';
 
 import { useAuth } from '@/context/AuthContext';
@@ -349,35 +351,27 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
 
   return (
     <div className="operational-view space-y-5">
-      <header className="border-b border-border pb-6">
-        <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[.18em] text-accent">
-              Operación multi-sede
-            </p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-[-.03em] text-fg-strong">
-              Sucursales
-            </h1>
-            <p className="mt-2 text-sm text-muted">
-              Organiza ubicaciones, contacto, horarios y capacidad operativa de cada sede.
-            </p>
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-            {stats.map((stat) => (
-              <TableStatsCard key={stat.label} label={stat.label} value={stat.value} />
-            ))}
-            <button
-              type="button"
-              onClick={() => void start()}
-              disabled={!canConfigure}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-5 font-semibold text-accent-text shadow-theme-accent"
-            >
-              <Plus className="h-4 w-4" />
-              Nueva sucursal
-            </button>
-          </div>
-        </div>
-      </header>
+      <PageHeader
+        title="Sucursales"
+        description="Organiza ubicaciones, contacto, horarios y capacidad operativa de cada sede."
+        icon={PageIcon}
+        actions={
+          <button
+            type="button"
+            onClick={() => void start()}
+            disabled={!canConfigure}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-5 font-semibold text-accent-text shadow-theme-accent"
+          >
+            <Plus className="h-4 w-4" />
+            Nueva sucursal
+          </button>
+        }
+      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {stats.map((stat) => (
+          <TableStatsCard key={stat.label} {...stat} icon={PageIcon} />
+        ))}
+      </div>
       {loading ? (
         <div
           role="status"

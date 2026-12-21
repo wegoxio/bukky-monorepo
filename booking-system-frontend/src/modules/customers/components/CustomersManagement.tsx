@@ -1,5 +1,8 @@
 'use client';
 
+import TableStatsCard from '@/modules/ui/TableStatsCard';
+import { Users as PageIcon } from 'lucide-react';
+import PageHeader from '@/modules/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { customersService } from '@/modules/customers/services/customers.service';
 import { useLocation } from '@/context/LocationContext';
@@ -93,30 +96,25 @@ export default function CustomersManagement() {
 
   return (
     <section data-tour="customers-workspace" className="operational-view space-y-6">
-      <header>
-        <h1 className="text-3xl font-semibold text-fg-strong">Clientes</h1>
-        <p className="mt-2 text-sm text-muted">
-          Personas que han reservado contigo y su historial de visitas.
-        </p>
-      </header>
-      <dl className="grid divide-y divide-border rounded-xl border border-border bg-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <PageHeader
+        title="Clientes"
+        description="Personas que han reservado contigo y su historial de visitas."
+        icon={PageIcon}
+      />
+      <div className="grid gap-3 sm:grid-cols-3">
         {[
           { label: 'Clientes identificados', value: summary.total_customers },
           { label: 'Clientes recurrentes', value: summary.repeat_customers },
           { label: 'Valor de citas completadas', value: formatAmounts(summary.value_by_currency) },
         ].map((metric) => (
-          <div key={metric.label} className="p-5">
-            <dt className="text-sm text-muted">{metric.label}</dt>
-            <dd className="mt-2 text-xl font-semibold tabular-nums">
-              {loading ? (
-                <span className="block h-7 w-20 animate-pulse rounded bg-surface-muted" />
-              ) : (
-                metric.value
-              )}
-            </dd>
-          </div>
+          <TableStatsCard
+            key={metric.label}
+            label={metric.label}
+            value={loading ? '—' : metric.value}
+            icon={PageIcon}
+          />
         ))}
-      </dl>
+      </div>
 
       <div className="rounded-xl border border-border bg-surface p-5">
         <form

@@ -1,5 +1,6 @@
 'use client';
 
+import { ShieldUser as PageIcon } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Users2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -292,6 +293,7 @@ export default function TenantAdminsManagement() {
       )}
       <div data-tour="tenant-admins-summary">
         <SectionHeader
+          icon={PageIcon}
           headerTitle={
             scopedTenantId
               ? `Administradores de ${scopedTenant?.name ?? 'este negocio'}`

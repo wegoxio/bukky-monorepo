@@ -1,5 +1,6 @@
 'use client';
 
+import { BriefcaseBusiness as PageIcon } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -244,6 +245,7 @@ export default function ServicesManagement() {
     <section data-tour="services-page" className="space-y-4">
       <div data-tour="services-summary">
         <SectionHeader
+          icon={PageIcon}
           headerTitle="Servicios"
           headerDescription="Crea y edita servicios del negocio. Cada servicio debe tener al menos un empleado asignado."
           stats={servicesStats}

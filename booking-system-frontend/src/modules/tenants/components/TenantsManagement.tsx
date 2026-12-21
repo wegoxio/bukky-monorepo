@@ -1,5 +1,7 @@
 'use client';
 
+import { CalendarDays, Users, CircleCheck, Clock3 } from 'lucide-react';
+import SectionHeader from '@/modules/ui/SectionHeader';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -302,48 +304,33 @@ export default function TenantsManagement() {
   const viewStats = [
     {
       label: 'Negocios totales',
+      icon: Building2,
       value: tenants.length,
     },
     {
       label: 'Negocios habilitados',
+      icon: CircleCheck,
       value: activeTenantsCount,
     },
     {
       label: 'Altas pendientes',
+      icon: Clock3,
       value: tenants.filter((t) => t.is_active && t.setup_required && !t.setup_completed_at).length,
     },
-    { label: 'Citas registradas', value: aggregateBookings },
-    { label: 'Clientes identificados', value: aggregateCustomers },
+    { label: 'Citas registradas', icon: CalendarDays, value: aggregateBookings },
+    { label: 'Clientes identificados', icon: Users, value: aggregateCustomers },
   ];
 
   return (
-    <section data-tour="tenants-page" className="space-y-6 p-2 sm:p-4">
-      <header data-tour="tenants-summary">
-        <div className="mb-6 flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent/10 text-accent">
-            <Building2 aria-hidden="true" className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-3xl font-semibold tracking-tight text-fg-strong">Negocios</h1>
-            <p className="mt-2 max-w-2xl text-sm text-muted">
-              Tus negocios, su configuración y su actividad en un solo lugar.
-            </p>
-          </div>
-        </div>
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-3 xl:grid-cols-5">
-          {viewStats.map((stat) => (
-            <div
-              key={stat.label}
-              className="bg-surface px-5 py-4 last:col-span-2 xl:last:col-span-1"
-            >
-              <dt className="text-xs font-medium text-muted">{stat.label}</dt>
-              <dd className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-fg-strong">
-                {isLoading ? '—' : stat.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </header>
+    <section data-tour="tenants-page" className="space-y-6">
+      <div data-tour="tenants-summary">
+        <SectionHeader
+          icon={Building2}
+          headerTitle="Negocios"
+          headerDescription="Tus negocios, su configuración y su actividad en un solo lugar."
+          stats={viewStats.map((stat) => ({ ...stat, value: isLoading ? '—' : stat.value }))}
+        />
+      </div>
 
       {isLoading ? (
         <TableSkeleton />

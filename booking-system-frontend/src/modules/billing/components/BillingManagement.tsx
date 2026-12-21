@@ -1,4 +1,5 @@
 'use client';
+import PageHeader from '@/modules/ui/PageHeader';
 import TimezoneSelect from '@/modules/ui/TimezoneSelect';
 
 import { useAuth } from '@/context/AuthContext';
@@ -308,54 +309,37 @@ export default function BillingManagement({ tenantId }: { tenantId?: string }) {
   const subscription = data.subscription;
   return (
     <section data-tour="billing-workspace" className="space-y-6">
-      <header className="overflow-hidden rounded-[28px] border border-card-border bg-gradient-to-br from-surface-warm to-surface-soft">
-        {tenantId && user?.role === 'SUPER_ADMIN' && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-soft bg-surface/55 px-6 py-3">
-            <Link
-              href={`/tenants/${tenantId}`}
-              className="inline-flex items-center gap-2 text-sm font-semibold text-muted transition hover:text-fg"
-            >
-              <ArrowLeft className="h-4 w-4" /> Volver a la ficha del negocio
-            </Link>
-            <span className="rounded-full border border-accent/20 bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">
-              Cuenta seleccionada
-            </span>
-          </div>
-        )}
-        <div className="p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[.2em] text-accent">
-                {tenantId && user?.role === 'SUPER_ADMIN'
-                  ? 'Expediente comercial'
-                  : 'Facturación Bukky'}
-              </p>
-              <div className="mt-2 flex items-center gap-3">
-                {tenantId && user?.role === 'SUPER_ADMIN' && (
-                  <span className="grid h-11 w-11 place-items-center rounded-2xl bg-accent text-accent-text">
-                    <Building2 className="h-5 w-5" />
-                  </span>
-                )}
-                <h1 className="text-3xl font-semibold">
-                  {tenantId && user?.role === 'SUPER_ADMIN' ? data.tenant.name : 'Plan y consumo'}
-                </h1>
-              </div>
-              <p className="mt-2 text-sm text-muted">
-                {tenantId && user?.role === 'SUPER_ADMIN'
-                  ? `Suscripción, facturas y pagos de ${data.tenant.name}.`
-                  : 'Los ingresos de las citas están separados de esta suscripción.'}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-surface px-5 py-3">
-              <p className="text-xs text-muted">Plan actual</p>
-              <p className="font-semibold">
-                {subscription?.plan?.name ?? 'Sin plan'} ·{' '}
-                {subscription?.status ?? data.account.status}
-              </p>
-            </div>
-          </div>
+      {tenantId && user?.role === 'SUPER_ADMIN' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-soft bg-surface/55 px-6 py-3">
+          <Link
+            href={`/tenants/${tenantId}`}
+            className="inline-flex items-center gap-2 text-sm font-semibold text-muted transition hover:text-fg"
+          >
+            <ArrowLeft className="h-4 w-4" /> Volver a la ficha del negocio
+          </Link>
+          <span className="rounded-full border border-accent/20 bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">
+            Cuenta seleccionada
+          </span>
         </div>
-      </header>
+      )}
+      <PageHeader
+        icon={Building2}
+        title={tenantId && user?.role === 'SUPER_ADMIN' ? data.tenant.name : 'Plan y consumo'}
+        description={
+          tenantId && user?.role === 'SUPER_ADMIN'
+            ? 'Suscripción, facturas y pagos de ' + data.tenant.name + '.'
+            : 'Los ingresos de las citas están separados de esta suscripción.'
+        }
+        actions={
+          <div className="rounded-2xl bg-surface px-5 py-3">
+            <p className="text-xs text-muted">Plan actual</p>
+            <p className="font-semibold">
+              {subscription?.plan?.name ?? 'Sin plan'} ·{' '}
+              {subscription?.status ?? data.account.status}
+            </p>
+          </div>
+        }
+      />
 
       {subscription && data.usage && (
         <section className="overflow-hidden rounded-[28px] border border-border bg-surface shadow-theme-row">

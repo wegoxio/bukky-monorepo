@@ -1,35 +1,33 @@
-import TableStatsCard, { TableStatsCardProps } from './TableStatsCard';
+import type { LucideIcon } from 'lucide-react';
+import PageHeader from './PageHeader';
+import TableStatsCard, { type TableStatsCardProps } from './TableStatsCard';
 
 interface SectionHeaderProps {
   headerTitle: string;
   headerDescription: string;
+  icon: LucideIcon;
   stats: TableStatsCardProps[];
 }
 
 export default function SectionHeader({
   headerTitle,
   headerDescription,
+  icon,
   stats,
-}: SectionHeaderProps): React.ReactNode {
+}: SectionHeaderProps) {
   return (
-    <div className="rounded-[28px] border border-card-border bg-gradient-to-br from-surface-warm to-surface-soft p-6 shadow-theme-soft">
-      <div className="flex flex-col gap-5">
-        <div>
-          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-fg-strong">
-            {headerTitle}
-          </h2>
-          <p className="mt-4 max-w-3xl text-sm text-muted">{headerDescription}</p>
-        </div>
-
+    <div className="space-y-4">
+      <PageHeader title={headerTitle} description={headerDescription} icon={icon} />
+      {stats.length > 0 && (
         <div
-          className="grid w-full gap-3"
+          className="grid gap-3"
           style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))' }}
         >
           {stats.map((stat) => (
-            <TableStatsCard key={stat.label} label={stat.label} value={stat.value} />
+            <TableStatsCard key={stat.label} {...stat} icon={stat.icon ?? icon} />
           ))}
         </div>
-      </div>
+      )}
     </div>
   );
 }

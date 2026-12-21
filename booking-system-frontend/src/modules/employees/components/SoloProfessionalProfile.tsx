@@ -1,4 +1,6 @@
 ﻿'use client';
+import { UserRound as PageIcon } from 'lucide-react';
+import PageHeader from '@/modules/ui/PageHeader';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CalendarClock, Mail, Phone, Pencil, Briefcase } from 'lucide-react';
@@ -68,12 +70,11 @@ export default function SoloProfessionalProfile({
   const ownServices = services.filter((s) => s.employees?.some((e) => e.id === employee.id));
   return (
     <div className="operational-view space-y-6" data-tour="employees-summary">
-      <header>
-        <h1 className="text-3xl font-semibold text-fg-strong">Mi perfil profesional</h1>
-        <p className="mt-2 text-muted">
-          Tu presentación, tus servicios y el horario en el que atiendes.
-        </p>
-      </header>
+      <PageHeader
+        title="Mi perfil profesional"
+        description="Tu presentación, tus servicios y el horario en el que atiendes."
+        icon={PageIcon}
+      />
       <div className="grid items-start gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
         <section
           data-tour="employees-list-panel"

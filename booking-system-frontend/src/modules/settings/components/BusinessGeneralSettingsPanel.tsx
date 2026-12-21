@@ -426,7 +426,7 @@ export default function BusinessGeneralSettingsPanel() {
           <Building2 className="h-3.5 w-3.5 text-accent" />
           General
         </div>
-        <h1 className="mt-4 text-2xl font-semibold text-fg-strong">Datos generales de la cuenta</h1>
+        <h2 className="mt-4 text-2xl font-semibold text-fg-strong">Datos generales de la cuenta</h2>
         <p className="mt-2 max-w-3xl text-sm text-fg-secondary">
           Esta cuenta no está asociada a un negocio específico. Los datos del negocio se editan
           desde la sección Negocios cuando estás en modo super admin.
@@ -459,9 +459,9 @@ export default function BusinessGeneralSettingsPanel() {
               <Building2 className="h-3.5 w-3.5 text-accent" />
               General
             </div>
-            <h1 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-fg-strong">
+            <h2 className="mt-4 text-3xl font-semibold tracking-[-0.03em] text-fg-strong">
               Datos del negocio
-            </h1>
+            </h2>
             <p className="mt-2 max-w-3xl text-sm text-fg-secondary">
               Mantén actualizada la información operativa del negocio y los datos de contacto
               visibles para administración.

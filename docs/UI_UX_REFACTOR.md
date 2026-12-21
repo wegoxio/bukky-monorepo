@@ -39,3 +39,15 @@ Las capturas de las revisiones anteriores son evidencias locales y no se distrib
 ## Limites
 
 Las pruebas visuales y de guardado usaron respuestas API simuladas y no escribieron datos del negocio. No se repitió integración con PostgreSQL/Docker (bloqueo del entorno documentado en el contexto). La subida real a S3, la entrega de correo y geolocalización autorizada del dispositivo no se validaron. No se cambiaron permisos, reglas de disponibilidad, precios, reservas ni contratos de backend. La API local en 3001 no respondió al abrir inicialmente el navegador; el refactor no depende de modificarla, pero su disponibilidad será necesaria para la revisión con datos reales.
+
+## Cabeceras e indicadores administrativos — 21/12/2026
+
+El patrón de Reportes es la referencia común para todas las vistas administrativas. `PageHeader` concentra el contenedor con degradado de los tokens `surface-warm` y `surface-soft`, borde y radio de 28 px, icono Lucide obligatorio en color de acento, título H1, descripción y acciones adaptables. Los filtros y la navegación de secciones pueden colocarse como contenido de la cabecera. Los estados de negocio usan `badges`.
+
+`SectionHeader` compone `PageHeader` y una cuadrícula de indicadores debajo. `TableStatsCard` es la única tarjeta KPI: etiqueta, icono, valor y, cuando existen, variación y ayuda. Los indicadores ya no se presentan en una tira con separadores ni como tarjetas anidadas en la cabecera. Los valores y consultas existentes se conservan.
+
+Aplicado a Panel, Reportes, Negocios y su ficha, Citas (plataforma y negocio), Administradores, Logs, Planes, Plan y consumo, Configuración, Servicios, Sucursales, Profesionales, perfil individual, Clientes y Métodos de pago. Configuración conserva sus pestañas y utiliza H2 en las secciones interiores. El perfil de cuenta deja de mostrar el token de sesión en pantalla.
+
+Para nuevas vistas, utilizar `PageHeader` o `SectionHeader`; no copiar el marcado o los estilos de otra página. El icono representa la sección, los KPI usan `TableStatsCard` y los encabezados interiores utilizan H2/H3. Los componentes usan tokens existentes y no incorporan dependencias ni animaciones.
+
+Verificación local: TypeScript y ESLint aprobados; revisión de cabeceras con API simulada en Negocios (vacío y con datos), Citas, Administradores, Configuración, Reportes y Logs a 390, 768 y 1440 px, sin desbordamiento horizontal de página.

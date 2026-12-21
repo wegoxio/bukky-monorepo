@@ -1,5 +1,7 @@
 'use client';
 
+import { LayoutDashboard as PageIcon } from 'lucide-react';
+import PageHeader from '@/modules/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { useLocation } from '@/context/LocationContext';
 import SelectField, { type SelectOption } from '@/modules/ui/SelectField';
@@ -105,55 +107,56 @@ export default function DashboardOverview() {
 
   return (
     <section data-tour="dashboard-overview" className="space-y-3">
-      <div data-tour="dashboard-header" className="flex items-center justify-between gap-2 px-1">
-        <div>
-          <h2 className="text-[42px] font-semibold leading-none text-fg-strong">
-            {dashboardTitle}
-          </h2>
-          <p className="mt-2 text-sm text-muted">{dashboardSubtitle}</p>
-        </div>
+      <PageHeader
+        data-tour="dashboard-header"
+        title={dashboardTitle}
+        description={dashboardSubtitle}
+        icon={PageIcon}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div data-tour="dashboard-currency">
+              <SelectField
+                value={currency}
+                onValueChange={setCurrency}
+                options={CURRENCY_OPTIONS}
+                triggerClassName="w-44 rounded-lg bg-surface-soft text-xs"
+                contentClassName="z-[80]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleStartTour}
+              disabled={!canRunTour}
+              data-tour={canRunTour ? 'dashboard-tour-trigger' : undefined}
+              className={`grid h-8 w-20 place-items-center rounded-lg border border-border bg-surface-soft text-muted ${
+                canRunTour ? 'hover:bg-surface' : 'cursor-not-allowed opacity-50'
+              }`}
+              aria-label={
+                canRunTour ? 'Iniciar tour guiado' : 'Tour no disponible para este perfil'
+              }
+              title={
+                canRunTour ? 'Iniciar tour guiado' : 'Tour disponible solo para admin de negocio'
+              }
+            >
+              <CircleHelp className="h-3.5 w-3.5" />
+            </button>
 
-        <div className="inline-flex items-center gap-2">
-          <div data-tour="dashboard-currency">
-            <SelectField
-              value={currency}
-              onValueChange={setCurrency}
-              options={CURRENCY_OPTIONS}
-              triggerClassName="w-44 rounded-lg bg-surface-soft text-xs"
-              contentClassName="z-[80]"
-            />
+            <button
+              type="button"
+              onClick={() => void loadOverview()}
+              disabled={isLoading || !token}
+              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-soft px-3 py-2 text-xs text-muted disabled:opacity-60"
+            >
+              {isLoading ? (
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Actualizar
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleStartTour}
-            disabled={!canRunTour}
-            data-tour={canRunTour ? 'dashboard-tour-trigger' : undefined}
-            className={`grid h-8 w-20 place-items-center rounded-lg border border-border bg-surface-soft text-muted ${
-              canRunTour ? 'hover:bg-surface' : 'cursor-not-allowed opacity-50'
-            }`}
-            aria-label={canRunTour ? 'Iniciar tour guiado' : 'Tour no disponible para este perfil'}
-            title={
-              canRunTour ? 'Iniciar tour guiado' : 'Tour disponible solo para admin de negocio'
-            }
-          >
-            <CircleHelp className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void loadOverview()}
-            disabled={isLoading || !token}
-            className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-soft px-3 py-2 text-xs text-muted disabled:opacity-60"
-          >
-            {isLoading ? (
-              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="h-3.5 w-3.5" />
-            )}
-            Actualizar
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {errorMessage ? (
         <div className="rounded-xl border border-border-danger bg-surface-danger px-4 py-3 text-sm text-danger">

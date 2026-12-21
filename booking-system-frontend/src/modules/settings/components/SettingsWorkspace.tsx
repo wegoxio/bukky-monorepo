@@ -1,5 +1,7 @@
 'use client';
 
+import { Settings as PageIcon } from 'lucide-react';
+import PageHeader from '@/modules/ui/PageHeader';
 import BusinessGeneralSettingsPanel from '@/modules/settings/components/BusinessGeneralSettingsPanel';
 import SecuritySettingsPanel from '@/modules/settings/components/SecuritySettingsPanel';
 import TenantSettingsPanel from '@/modules/settings/components/TenantSettingsPanel';
@@ -59,20 +61,12 @@ export default function SettingsWorkspace() {
 
   return (
     <section data-tour="settings-page" className="space-y-5">
-      <div
+      <PageHeader
         data-tour="settings-sidebar"
-        className="rounded-[28px] border border-card-border bg-card p-3 shadow-theme-card"
+        title="Configuración"
+        description={activeItem.description}
+        icon={PageIcon}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-              Configuración
-            </p>
-            <h2 className="mt-1 text-lg font-semibold text-fg-strong">{activeItem.title}</h2>
-          </div>
-          <p className="text-sm text-muted">{activeItem.description}</p>
-        </div>
-
         <nav
           data-tour="settings-section-nav"
           className="mt-2 grid gap-2 md:grid-cols-3"
@@ -116,7 +110,7 @@ export default function SettingsWorkspace() {
             );
           })}
         </nav>
-      </div>
+      </PageHeader>
 
       <div
         key={activeSection}

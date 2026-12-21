@@ -1,4 +1,5 @@
 'use client';
+import { Users as PageIcon } from 'lucide-react';
 import { useProductAccess } from '@/context/ProductAccessContext';
 import SoloProfessionalProfile from './SoloProfessionalProfile';
 
@@ -258,6 +259,7 @@ export default function EmployeesManagement() {
       {!solo && (
         <div data-tour="employees-summary">
           <SectionHeader
+            icon={PageIcon}
             headerTitle={solo ? 'Mi perfil profesional' : 'Empleados'}
             headerDescription={
               solo

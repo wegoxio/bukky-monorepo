@@ -1,5 +1,6 @@
 'use client';
 
+import { CalendarClock as PageIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { bookingsService } from '@/modules/bookings/services/bookings.service';
 import { tenantsService } from '@/modules/tenants/services/tenants.service';
@@ -67,6 +68,7 @@ export default function PlatformBookingsManagement() {
   return (
     <section className="space-y-6">
       <SectionHeader
+        icon={PageIcon}
         headerTitle="Conciliación de citas"
         headerDescription="Vista global y de solo lectura de las reservas generadas por todos los negocios."
         stats={[

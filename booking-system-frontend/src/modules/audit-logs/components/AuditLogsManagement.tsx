@@ -1,5 +1,7 @@
 'use client';
 
+import { ReceiptText as PageIcon } from 'lucide-react';
+import SectionHeader from '@/modules/ui/SectionHeader';
 import { useAuth } from '@/context/AuthContext';
 import { useLocation } from '@/context/LocationContext';
 import { auditLogsService } from '@/modules/audit-logs/services/audit-logs.service';
@@ -9,7 +11,6 @@ import CalendarDatePicker from '@/modules/ui/CalendarDatePicker';
 import SelectField, { type SelectOption } from '@/modules/ui/SelectField';
 import TableSkeleton from '@/modules/ui/TableSkeleton';
 import EmptyState from '@/modules/ui/EmptyState';
-import TableStatsCard from '@/modules/ui/TableStatsCard';
 import Avatar from '@/modules/ui/Avatar';
 import type { AuditLogItem } from '@/types/audit-log.types';
 import type { Employee } from '@/types/employee.types';
@@ -742,25 +743,17 @@ export default function AuditLogsManagement(): React.ReactNode {
 
   return (
     <section data-tour="audit-logs-page" className="space-y-4">
-      <div
-        data-tour="audit-logs-header"
-        className="rounded-[28px] border border-card-border bg-linear-to-br from-surface-warm to-surface-soft p-6 shadow-theme-soft"
-      >
-        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-          <div>
-            <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-fg-strong">Logs</h2>
-            <p className="mt-4 max-w-3xl text-sm text-muted">
-              Trazabilidad completa de acciones críticas en plataforma, negocio y operaciones.
-            </p>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TableStatsCard label="Resultados" value={total} />
-            <TableStatsCard label="Pagina" value={`${page}/${totalPages}`} />
-          </div>
-        </div>
+      <div data-tour="audit-logs-header">
+        <SectionHeader
+          icon={PageIcon}
+          headerTitle="Logs"
+          headerDescription="Trazabilidad completa de acciones críticas en plataforma, negocio y operaciones."
+          stats={[
+            { label: 'Resultados', value: total },
+            { label: 'Página', value: page + '/' + totalPages },
+          ]}
+        />
       </div>
-
       <div
         data-tour="audit-logs-filters"
         className="rounded-[28px] border border-card-border bg-surface-panel p-5 shadow-theme-card"

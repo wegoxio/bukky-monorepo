@@ -1,4 +1,4 @@
-import Card from '@/modules/ui/Card';
+import TableStatsCard from '@/modules/ui/TableStatsCard';
 import type { DashboardMetric } from '@/types/dashboard.types';
 import {
   Activity,
@@ -34,26 +34,16 @@ export default function DashboardStatsGrid({ metrics }: DashboardStatsGridProps)
           metric.delta && metric.delta.startsWith('-') ? 'text-danger' : 'text-success';
 
         return (
-          <Card key={metric.label} className="min-h-28 p-4">
-            <div className="flex items-center gap-2 text-sm text-muted">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border-soft bg-surface-soft text-fg-soft">
-                <MetricIcon className="h-3.5 w-3.5" />
-              </span>
-              <p>{metric.label}</p>
-            </div>
-
-            <div className="mt-1 flex items-end gap-2">
-              <p className="text-[34px] font-semibold leading-none text-fg-strong">
-                {metric.value}
-              </p>
-              {metric.delta ? (
-                <span className={`mb-1 text-sm font-medium ${deltaColorClass}`}>
-                  {metric.delta}
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-2 text-[11px] text-fg-soft">{metric.hint}</p>
-          </Card>
+          <TableStatsCard
+            key={metric.label}
+            label={metric.label}
+            value={metric.value}
+            icon={MetricIcon}
+            hint={metric.hint}
+            delta={
+              metric.delta ? <span className={deltaColorClass}>{metric.delta}</span> : undefined
+            }
+          />
         );
       })}
     </div>

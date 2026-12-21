@@ -1,9 +1,11 @@
 'use client';
 
+import PageHeader from '@/modules/ui/PageHeader';
+import { UserRound } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
 export default function ProfilePage() {
-  const { user, token, isAuthenticated, logout, isLoading } = useAuth();
+  const { user, isAuthenticated, logout, isLoading } = useAuth();
 
   if (isLoading) {
     return <p>Cargando...</p>;
@@ -15,7 +17,7 @@ export default function ProfilePage() {
 
   return (
     <main style={{ padding: 24 }}>
-      <h1>Perfil</h1>
+      <PageHeader icon={UserRound} title="Perfil" description="Los datos de tu cuenta." />
 
       <p>
         <strong>ID:</strong> {user?.id}
@@ -25,9 +27,6 @@ export default function ProfilePage() {
       </p>
       <p>
         <strong>Email:</strong> {user?.email}
-      </p>
-      <p>
-        <strong>Token:</strong> {token}
       </p>
 
       <button

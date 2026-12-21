@@ -1,4 +1,6 @@
 'use client';
+import TableStatsCard from '@/modules/ui/TableStatsCard';
+import PageHeader from '@/modules/ui/PageHeader';
 import OperatingModelPanel from './OperatingModelPanel';
 
 import { useAuth } from '@/context/AuthContext';
@@ -159,40 +161,37 @@ export default function TenantBusinessOverview({ tenantId }: Props) {
         </button>
       </div>
 
-      <header className="rounded-[28px] border border-card-border bg-gradient-to-br from-surface-warm to-surface-soft p-6 shadow-theme-card">
-        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
-          <div className="flex items-start gap-4">
-            <div className="grid h-14 w-14 place-items-center rounded-2xl bg-accent text-accent-text">
-              <Building2 className="h-7 w-7" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-3xl font-semibold text-fg-strong">{tenant.name}</h1>
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${tenant.is_active && !(tenant.setup_required && !tenant.setup_completed_at) ? 'bg-surface-success text-success' : 'bg-surface-danger text-danger'}`}
-                >
-                  {!tenant.is_active
-                    ? 'Deshabilitado'
-                    : tenant.setup_required && !tenant.setup_completed_at
-                      ? 'Alta pendiente'
-                      : 'Habilitado'}
-                </span>
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${health.ready_for_public_booking ? 'bg-surface-success text-success' : 'bg-surface-warning text-warning'}`}
-                >
-                  {health.ready_for_public_booking
-                    ? 'Listo para reservas'
-                    : 'Configuración incompleta'}
-                </span>
-              </div>
-              <p className="mt-2 text-sm text-muted">
-                {tenant.slug} · Creado {formatDate(tenant.created_at)}
-              </p>
-              <p className="mt-1 text-sm text-muted">
-                Última actividad: {formatDate(summary.last_activity_at)}
-              </p>
-            </div>
-          </div>
+      <PageHeader
+        icon={Building2}
+        title={tenant.name}
+        description={
+          <>
+            <p>
+              {tenant.slug} · Creado {formatDate(tenant.created_at)}
+            </p>
+            <p>Última actividad: {formatDate(summary.last_activity_at)}</p>
+          </>
+        }
+        badges={
+          <>
+            {' '}
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${tenant.is_active && !(tenant.setup_required && !tenant.setup_completed_at) ? 'bg-surface-success text-success' : 'bg-surface-danger text-danger'}`}
+            >
+              {!tenant.is_active
+                ? 'Deshabilitado'
+                : tenant.setup_required && !tenant.setup_completed_at
+                  ? 'Alta pendiente'
+                  : 'Habilitado'}
+            </span>
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${health.ready_for_public_booking ? 'bg-surface-success text-success' : 'bg-surface-warning text-warning'}`}
+            >
+              {health.ready_for_public_booking ? 'Listo para reservas' : 'Configuración incompleta'}
+            </span>
+          </>
+        }
+        actions={
           <div className="flex flex-wrap gap-2">
             <Link
               href={`/billing?tenant_id=${tenant.id}`}
@@ -216,19 +215,12 @@ export default function TenantBusinessOverview({ tenantId }: Props) {
               Actividad
             </Link>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {statCards.map(({ label, value, icon: Icon }) => (
-          <article
-            key={label}
-            className="rounded-3xl border border-border-soft bg-surface p-5 shadow-theme-row"
-          >
-            <Icon className="h-5 w-5 text-accent" />
-            <p className="mt-4 text-2xl font-semibold text-fg-strong">{value}</p>
-            <p className="mt-1 text-sm text-muted">{label}</p>
-          </article>
+          <TableStatsCard key={label} label={label} value={value} icon={Icon} />
         ))}
       </div>
 

@@ -1,5 +1,7 @@
 'use client';
 
+import TableStatsCard from '@/modules/ui/TableStatsCard';
+import PageHeader from '@/modules/ui/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { useLocation } from '@/context/LocationContext';
 import { employeesService } from '@/modules/employees/services/employees.service';
@@ -605,39 +607,36 @@ export default function ReportsManagement() {
   return (
     <section data-tour="reports-page" className="space-y-4">
       {isTenantAdmin && advancedReportsIncluded === false && (
-        <div className="rounded-[28px] border border-warning bg-surface p-8 text-center shadow-theme-card">
-          <BarChart3 className="mx-auto h-10 w-10 text-accent" />
-          <h2 className="mt-4 text-2xl font-semibold">Reportes avanzados no incluidos</h2>
-          <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
-            Tu operación diaria sigue disponible. Para conciliaciones, métricas avanzadas y
-            exportaciones, cambia a un plan que incluya analítica.
-          </p>
-          <a
-            href="/billing"
-            className="mt-5 inline-flex rounded-xl bg-accent px-5 py-3 font-semibold text-accent-text"
-          >
-            Ver planes
-          </a>
-        </div>
+        <>
+          <PageHeader
+            title="Reportes"
+            description="Analiza el desempeño de tu negocio."
+            icon={BarChart3}
+          />
+          <div className="rounded-[28px] border border-warning bg-surface p-8 text-center shadow-theme-card">
+            <BarChart3 className="mx-auto h-10 w-10 text-accent" />
+            <h2 className="mt-4 text-2xl font-semibold">Reportes avanzados no incluidos</h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
+              Tu operación diaria sigue disponible. Para conciliaciones, métricas avanzadas y
+              exportaciones, cambia a un plan que incluya analítica.
+            </p>
+            <a
+              href="/billing"
+              className="mt-5 inline-flex rounded-xl bg-accent px-5 py-3 font-semibold text-accent-text"
+            >
+              Ver planes
+            </a>
+          </div>
+        </>
       )}
       {(!isTenantAdmin || advancedReportsIncluded !== false) && (
         <>
-          <div
+          <PageHeader
             data-tour="reports-header"
-            className="rounded-[28px] border border-card-border bg-gradient-to-br from-surface-warm to-surface-soft p-6 shadow-theme-soft"
-          >
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-              <div>
-                <h2 className="inline-flex items-center gap-2 text-3xl font-semibold tracking-[-0.03em] text-fg-strong">
-                  <BarChart3 className="h-7 w-7 text-accent" />
-                  Reportes
-                </h2>
-                <p className="mt-2 max-w-3xl text-sm text-muted">
-                  Analiza el desempeño de citas, ingresos, canales y recordatorios con rango
-                  flexible y exportación a Excel.
-                </p>
-              </div>
-
+            title="Reportes"
+            description="Analiza el desempeño de citas, ingresos, canales y recordatorios con rango flexible y exportación a Excel."
+            icon={BarChart3}
+            actions={
               <div data-tour="reports-actions" className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -666,12 +665,12 @@ export default function ReportsManagement() {
                   {isExporting ? 'Preparando Excel...' : 'Exportar Excel'}
                 </button>
               </div>
-            </div>
-
+            }
+          >
             <form
               data-tour="reports-filters"
               onSubmit={handleFilterSubmit}
-              className="mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-4"
+              className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"
             >
               <CalendarDatePicker
                 value={filters.date_from}
@@ -773,7 +772,7 @@ export default function ReportsManagement() {
                 </button>
               ) : null}
             </form>
-          </div>
+          </PageHeader>
 
           {errorMessage ? (
             <div className="rounded-2xl border border-border-danger bg-surface-danger px-4 py-3 text-sm text-danger">
@@ -791,19 +790,7 @@ export default function ReportsManagement() {
             <>
               <div data-tour="reports-summary" className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
                 {summaryCards.map((card) => (
-                  <Card key={card.label} className="p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted">
-                        {card.label}
-                      </p>
-                      <span
-                        className={`inline-flex h-8 w-8 items-center justify-center rounded-full ${card.iconToneClass}`.trim()}
-                      >
-                        <card.icon className="h-4 w-4" />
-                      </span>
-                    </div>
-                    <p className="mt-2 text-xl font-semibold text-fg-strong">{card.value}</p>
-                  </Card>
+                  <TableStatsCard key={card.label} {...card} />
                 ))}
               </div>
 

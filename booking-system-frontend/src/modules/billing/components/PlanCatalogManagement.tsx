@@ -1,5 +1,7 @@
 'use client';
 
+import TableStatsCard from '@/modules/ui/TableStatsCard';
+import SectionHeader from '@/modules/ui/SectionHeader';
 import { useAuth } from '@/context/AuthContext';
 import type { BillingLimits, BillingPlan, BillingPlatformOverview } from '@/types/billing.types';
 import {
@@ -188,29 +190,16 @@ export default function PlanCatalogManagement() {
 
   return (
     <section data-tour="plan-catalog-workspace" className="space-y-5 pb-10">
-      <header className="relative overflow-hidden rounded-[30px] border border-card-border bg-linear-to-br from-surface-warm via-surface to-surface-soft p-6 shadow-theme-soft sm:p-8">
-        <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-accent opacity-[0.08] blur-3xl" />
-        <div className="relative flex flex-col justify-between gap-6 xl:flex-row xl:items-end">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-border-soft bg-surface px-3 py-1.5 text-xs font-semibold uppercase tracking-[.18em] text-accent">
-              <Layers3 className="h-3.5 w-3.5" />
-              Catálogo comercial
-            </div>
-            <h1 className="mt-4 text-3xl font-semibold tracking-tight text-fg-strong sm:text-4xl">
-              Planes, precios y capacidades
-            </h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-muted">
-              Administra la oferta de Bukky sin alterar las condiciones históricas de suscripciones
-              existentes.
-            </p>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <Metric value={plans.length} label="Planes" />
-            <Metric value={plans.filter((p) => p.is_active).length} label="Activos" />
-            <Metric value={plans.filter((p) => p.is_public).length} label="Públicos" />
-          </div>
-        </div>
-      </header>
+      <SectionHeader
+        icon={Layers3}
+        headerTitle="Planes, precios y capacidades"
+        headerDescription="Administra la oferta de Bukky sin alterar las condiciones históricas de suscripciones existentes."
+        stats={[
+          { label: 'Planes', value: plans.length },
+          { label: 'Activos', value: plans.filter((p) => p.is_active).length },
+          { label: 'Públicos', value: plans.filter((p) => p.is_public).length },
+        ]}
+      />
 
       {overview && (
         <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
@@ -588,22 +577,9 @@ export default function PlanCatalogManagement() {
 }
 
 function FinancialMetric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-2xl border border-card-border bg-surface px-4 py-3 shadow-theme-card transition hover:-translate-y-0.5 hover:shadow-theme-row">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</p>
-      <p className="mt-1 text-xl font-semibold text-fg-strong">{value}</p>
-    </div>
-  );
+  return <TableStatsCard label={label} value={value} />;
 }
 
-function Metric({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="min-w-20 rounded-2xl border border-border-soft bg-surface/80 px-4 py-3 text-center shadow-theme-soft-sm">
-      <p className="text-2xl font-semibold text-fg-strong">{value}</p>
-      <p className="text-xs text-muted">{label}</p>
-    </div>
-  );
-}
 function Pill({ active }: { active: boolean }) {
   return (
     <span

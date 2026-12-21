@@ -1,5 +1,6 @@
 'use client';
 
+import { CalendarClock as PageIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCanConfigure } from '@/context/ProductAccessContext';
 import { useLocation } from '@/context/LocationContext';
@@ -830,6 +831,7 @@ export default function BookingsManagement() {
     <section data-tour="bookings-page" className="space-y-4">
       <div data-tour="bookings-summary">
         <SectionHeader
+          icon={PageIcon}
           headerTitle="Citas"
           headerDescription="Agenda citas por profesional con horarios reales según servicios y disponibilidad."
           stats={bookingsStats}

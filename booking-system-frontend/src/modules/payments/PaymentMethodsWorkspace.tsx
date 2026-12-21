@@ -1,4 +1,6 @@
 ﻿'use client';
+import { WalletCards as PageIcon } from 'lucide-react';
+import PageHeader from '@/modules/ui/PageHeader';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Eye, Pencil, Wallet } from 'lucide-react';
@@ -73,12 +75,11 @@ export default function PaymentMethodsWorkspace() {
   );
   return (
     <section data-tour="payment-methods-workspace" className="operational-view space-y-6">
-      <header>
-        <h1 className="text-3xl font-semibold text-fg-strong">Métodos de pago</h1>
-        <p className="mt-2 text-muted">
-          Tus formas de cobro, los servicios que las admiten y su uso en citas completadas.
-        </p>
-      </header>
+      <PageHeader
+        title="Métodos de pago"
+        description="Tus formas de cobro, los servicios que las admiten y su uso en citas completadas."
+        icon={PageIcon}
+      />
       <div className="rounded-xl border border-border bg-surface p-5">
         <TableHeader
           title="Formas de pago"

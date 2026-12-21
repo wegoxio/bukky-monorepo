@@ -205,7 +205,7 @@ export async function GET(request: NextRequest) {
       .slice(0, 8);
 
     if (!results.length && providerResults.every((result) => result.status === 'rejected')) {
-      throw new Error('All geocoding providers failed');
+      throw new Error('Todos los proveedores de geocodificación fallaron');
     }
 
     return NextResponse.json(

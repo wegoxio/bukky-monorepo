@@ -180,7 +180,7 @@ export class ReportsService {
 
     const groupBy = query.group_by || 'day';
     if (!REPORT_GROUP_BY_VALUES.includes(groupBy)) {
-      throw new BadRequestException('El valor de group_by es invÃ¡lido');
+      throw new BadRequestException('El valor de group_by es inválido');
     }
 
     const rangeDays = Math.ceil((rangeEndUtc.getTime() - rangeStartUtc.getTime()) / 86_400_000);
@@ -1799,7 +1799,7 @@ export class ReportsService {
     try {
       new Intl.DateTimeFormat('en-US', { timeZone }).format(new Date());
     } catch {
-      throw new BadRequestException('Zona horaria invÃ¡lida');
+      throw new BadRequestException('Zona horaria inválida');
     }
   }
 

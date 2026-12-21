@@ -22,12 +22,12 @@ export class ScheduleIntervalDto {
   day_of_week: number;
 
   @Matches(LOCAL_TIME_REGEX, {
-    message: 'start_time_local must be in HH:mm format',
+    message: 'La hora de inicio debe tener el formato HH:mm',
   })
   start_time_local: string;
 
   @Matches(LOCAL_TIME_REGEX, {
-    message: 'end_time_local must be in HH:mm format',
+    message: 'La hora de fin debe tener el formato HH:mm',
   })
   end_time_local: string;
 }

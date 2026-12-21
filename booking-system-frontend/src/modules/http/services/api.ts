@@ -103,6 +103,25 @@ function normalizeApiMessage(message: unknown, status: number, statusText: strin
     /gateway timeout/i,
     /service unavailable/i,
     /^error\s+\d{3}/i,
+    // Respuestas del framework y de sus complementos que llegan en inglés.
+    /^bad request$/i,
+    /^unauthorized$/i,
+    /^forbidden$/i,
+    /^not found$/i,
+    /^conflict$/i,
+    /^unprocessable entity$/i,
+    /^method not allowed$/i,
+    /too many requests/i,
+    /throttler/i,
+    /unsupported media type/i,
+    /payload too large|file too large/i,
+    /unexpected field/i,
+    /validation failed/i,
+    /^cannot (get|post|put|patch|delete|options|head)\b/i,
+    // Mensajes por defecto de class-validator.
+    /\bmust (be|not|contain|match|be longer|be shorter)/i,
+    /\bshould not\b/i,
+    /\bis not (an?|the)\b/i,
   ];
 
   if (technicalPatterns.some((pattern) => pattern.test(normalized))) {

@@ -43,3 +43,9 @@ Es una operacion destructiva manual y no forma parte del despliegue automatico. 
 El comando exige SUPERADMIN_EMAIL y exactamente una cuenta activa SUPER_ADMIN sin tenant y con password. Conserva su identificador, password y MFA; invalida sesiones y limpia bloqueos temporales. Conserva migraciones, configuracion global y catalogo de planes/precios. Elimina negocios, usuarios restantes, citas, clientes, servicios, sucursales, pagos, suscripciones y actividad operativa en una transaccion. Si falla, revierte todo.
 
 Reiniciar API y worker y verificar: un usuario SUPER_ADMIN, cero tenants/bookings/customers, salud HTTP y acceso administrativo. No elimina objetos S3 ni backups historicos. No publicar volcados ni credenciales en Git.
+
+## Dependencias: revision de entrega del 21/12/2026
+
+Se actualizaron Next.js 16.4.5 y dependencias con alertas criticas/altas. El lockfile es parte de la entrega; usar install --frozen-lockfile. Cron se unifica para que los tipos del scheduler Nest y la aplicacion coincidan. El contenedor Playwright debe mantener la misma version que @playwright/test.
+
+Pendiente de mantenimiento: glob 7, transitivo de ExcelJS > archiver > archiver-utils, tiene una alerta moderada sobre patrones absolutos ignore con llaves en root/cwd. No sustituirlo globalmente por glob 14: cambia su API y puede romper exportaciones. Revisar la actualizacion del padre o una migracion de la exportacion por separado. El resto de alertas de produccion debe comprobarse de nuevo con pnpm audit --prod: el resultado es temporal, no una garantia permanente.

@@ -51,22 +51,35 @@
       "unrs-resolver"
     ],
     "overrides": {
-      "multer": "2.2.0",
-      "typeorm": "0.3.29",
+      "multer": "2.5.0",
+      "typeorm": "0.3.31",
       "path-to-regexp": "8.4.0",
-      "qs": "6.15.2",
+      "qs": "6.16.1",
       "fast-xml-parser": "5.7.0",
       "fast-xml-builder": "1.1.7",
       "lodash": "4.18.0",
       "tmp": "0.2.7",
       "file-type": "21.3.2",
-      "brace-expansion@<2.0.0": "1.1.13",
-      "brace-expansion@>=2.0.0 <3.0.0": "2.0.3",
+      "brace-expansion@<2.0.0": "1.1.21",
+      "brace-expansion@>=2.0.0 <3.0.0": "2.1.7",
       "uuid": "11.1.1",
-      "postcss": "8.5.15"
+      "postcss": "8.5.23",
+      "cross-spawn": "7.1.1",
+      "proxy-addr": "2.0.8",
+      "source-map-js": "1.2.2",
+      "unzipper": "0.12.5",
+      "sharp": "0.35.5",
+      "js-yaml@>=4": "4.3.2",
+      "nanoid@>=3 <4": "3.3.18",
+      "body-parser@>=2": "2.4.0",
+      "semver@>=6 <7": "6.3.2",
+      "semver@>=7 <8": "7.8.6",
+      "typeorm>glob": "14.0.6",
+      "minimatch@>=7": "11.0.10",
+      "cron": "4.4.2"
     }
   },
   "devDependencies": {
-    "prettier": "^3.4.2"
+    "prettier": "^3.10.3"
   }
 }

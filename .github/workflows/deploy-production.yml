@@ -28,7 +28,7 @@ jobs:
           POSTGRES_PASSWORD: bukky_ci_password
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U bukky_ci -d bukky_ci"
+          --health-cmd "pg_isready -U bukky_ci -d bukky_e2e"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -71,7 +71,7 @@ jobs:
       - name: Seed isolated business-flow fixtures
         run: pnpm --filter booking-system seed:e2e
       - name: Validate onboarding and operating models
-        run: pnpm --filter booking-system test:e2e -- --runInBand business-setup.e2e-spec.ts operating-model.e2e-spec.ts
+        run: pnpm --filter booking-system test:e2e --runInBand business-setup.e2e-spec.ts operating-model.e2e-spec.ts
 
       - name: Validate administrator-preserving reset
         env:

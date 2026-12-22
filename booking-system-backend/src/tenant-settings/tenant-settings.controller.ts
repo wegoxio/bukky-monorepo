@@ -45,7 +45,9 @@ const imageAssetUploadOptions = {
     const mimetype = file.mimetype?.trim().toLowerCase();
     if (!mimetype || !ALLOWED_IMAGE_MIME_TYPES.has(mimetype)) {
       callback(
-        new BadRequestException('Unsupported image file. Allowed formats: PNG, JPG, WEBP, ICO.'),
+        new BadRequestException(
+          'Formato de imagen no compatible. Formatos permitidos: PNG, JPG, WEBP, ICO.',
+        ),
         false,
       );
       return;

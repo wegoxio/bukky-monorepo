@@ -78,7 +78,9 @@ export function ProductAccessProvider({ children }: { children: React.ReactNode 
     };
   }, [refresh, pathname]);
   return (
-    <Context.Provider value={{ access, tenant, error, ready, refresh }}>{children}</Context.Provider>
+    <Context.Provider value={{ access, tenant, error, ready, refresh }}>
+      {children}
+    </Context.Provider>
   );
 }
 

@@ -14,6 +14,10 @@ import {
 } from '@/modules/onboarding/config/onboarding-modules';
 import { onboardingService } from '@/modules/onboarding/services/onboarding.service';
 import { consumeOnboardingAutoStart } from '@/modules/onboarding/utils/onboarding-auto-start';
+import {
+  getModuleProgressKey,
+  orderModulesByCompletion,
+} from '@/modules/onboarding/utils/onboarding-module-order';
 import { emitOnboardingProgressChanged } from '@/modules/onboarding/utils/onboarding-progress-events';
 import type { OnboardingProgressItem } from '@/types/onboarding.types';
 import type { OperatingModel } from '@/types/tenant.types';
@@ -74,10 +78,6 @@ async function waitForAvailableTourSteps(steps: DriveStep[]): Promise<DriveStep[
   return latestAvailableSteps;
 }
 
-function getProgressKey(module: OnboardingModule): string {
-  return `${module.key}:${module.version}`;
-}
-
 export default function OnboardingGuidePanel() {
   const router = useRouter();
   const pathname = usePathname();
@@ -92,6 +92,7 @@ export default function OnboardingGuidePanel() {
   const [planFeatures, setPlanFeatures] = useState<Record<string, boolean | number> | null>(null);
   const [isPlanReady, setIsPlanReady] = useState(false);
   const driverRef = useRef<Driver | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const pendingModuleRef = useRef<OnboardingModule | null>(null);
   const runningModuleRef = useRef<OnboardingModule | null>(null);
   const autoStartAttemptedRef = useRef(false);
@@ -117,8 +118,13 @@ export default function OnboardingGuidePanel() {
     return new Set(completedModules.map((item) => `${item.module_key}:${item.version}`));
   }, [completedModules]);
 
+  const orderedModules = useMemo(
+    () => orderModulesByCompletion(modules, completedKeys),
+    [completedKeys, modules],
+  );
+
   const completedCount = modules.filter((module) =>
-    completedKeys.has(getProgressKey(module)),
+    completedKeys.has(getModuleProgressKey(module)),
   ).length;
   const progressPercent = modules.length ? Math.round((completedCount / modules.length) * 100) : 0;
   const EmptyIcon = ONBOARDING_EMPTY_ICON;
@@ -398,7 +404,7 @@ export default function OnboardingGuidePanel() {
 
     const firstIncompleteModule = modules.find(
       (module) =>
-        !completedKeys.has(getProgressKey(module)) && resolveAvailability(module).available,
+        !completedKeys.has(getModuleProgressKey(module)) && resolveAvailability(module).available,
     );
     if (!firstIncompleteModule) return;
 
@@ -423,6 +429,11 @@ export default function OnboardingGuidePanel() {
       window.removeEventListener('bukky-onboarding:open', handleOpen);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    listRef.current?.scrollTo({ top: 0 });
+  }, [isOpen]);
 
   useEffect(() => {
     return () => {
@@ -489,7 +500,8 @@ export default function OnboardingGuidePanel() {
                     {completedCount} de {modules.length} recorridos completados
                   </p>
                   <p className="mt-1 text-xs text-inverse-60">
-                    Puedes completar los módulos en el orden que prefieras.
+                    Los recorridos completados pasan al final de la lista, así el siguiente
+                    pendiente queda siempre arriba.
                   </p>
                 </div>
                 <span className="rounded-full border border-inverse-10 bg-inverse-10 px-2 py-1 text-xs font-bold text-accent">
@@ -505,7 +517,7 @@ export default function OnboardingGuidePanel() {
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
             {isLoadingProgress ? (
               <div className="flex items-center gap-2 rounded-3xl border border-inverse-10 bg-[#060c17] p-4 text-sm text-inverse-70">
                 <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -520,9 +532,9 @@ export default function OnboardingGuidePanel() {
               </div>
             ) : null}
 
-            {modules.map((module) => {
+            {orderedModules.map((module) => {
               const Icon = module.icon;
-              const isCompleted = completedKeys.has(getProgressKey(module));
+              const isCompleted = completedKeys.has(getModuleProgressKey(module));
               const isRunning = runningModuleKey === module.key;
               const isCheckingAvailability = Boolean(module.requirement) && !isPlanReady;
               const availability =
@@ -535,7 +547,7 @@ export default function OnboardingGuidePanel() {
 
               return (
                 <article
-                  key={getProgressKey(module)}
+                  key={getModuleProgressKey(module)}
                   className="rounded-3xl border border-inverse-10 bg-[#060c17] p-4 shadow-[0_18px_50px_rgba(0,0,0,0.18)]"
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -610,11 +622,7 @@ export default function OnboardingGuidePanel() {
                       ) : (
                         <Play className="h-3.5 w-3.5" />
                       )}
-                      {isUnavailable
-                        ? 'Ver aviso'
-                        : isCompleted
-                          ? 'Repetir'
-                          : 'Abrir recorrido'}
+                      {isUnavailable ? 'Ver aviso' : isCompleted ? 'Repetir' : 'Abrir recorrido'}
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                   </div>

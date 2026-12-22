@@ -42,6 +42,14 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Si el servidor no responde de forma concluyente, reintentamos la restauracion
+// antes de cerrar la sesion: un fallo transitorio de red no debe expulsar al usuario.
+const SESSION_RESTORE_RETRY_DELAYS_MS = [500];
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(getAccessToken());
@@ -181,17 +189,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        const refreshedAccessToken = await refreshAccessTokenWithStoredRefreshToken();
+        const outcome = await refreshAccessTokenWithStoredRefreshToken();
 
-        if (!refreshedAccessToken) {
-          setUser(null);
-          setIsLoading(false);
-          hasInitializedRef.current = true;
+        if (outcome.status === 'refreshed') {
+          const me = await authService.getAuthenticatedUser(outcome.accessToken);
+          setUser(me);
           return;
         }
 
-        const me = await authService.getAuthenticatedUser(refreshedAccessToken);
-        setUser(me);
+        if (outcome.status === 'unavailable') {
+          // El servidor no respondio de forma concluyente: no es un rechazo de sesion.
+          // Reintentamos antes de darla por cerrada para no expulsar al usuario por un
+          // fallo transitorio (red inestable, 429, 5xx).
+          for (const delayMs of SESSION_RESTORE_RETRY_DELAYS_MS) {
+            await wait(delayMs);
+            const retryOutcome = await refreshAccessTokenWithStoredRefreshToken();
+
+            if (retryOutcome.status === 'refreshed') {
+              const me = await authService.getAuthenticatedUser(retryOutcome.accessToken);
+              setUser(me);
+              return;
+            }
+
+            if (retryOutcome.status === 'invalid') break;
+          }
+        }
+
+        setUser(null);
       } catch (error) {
         console.error('Error restaurando sesión:', error);
         clearSessionTokens();

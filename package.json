@@ -42,11 +42,11 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
-      "argon2",
       "esbuild"
     ],
     "ignoredBuiltDependencies": [
       "@scarf/scarf",
+      "argon2",
       "sharp",
       "unrs-resolver"
     ],

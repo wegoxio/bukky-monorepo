@@ -22,7 +22,7 @@
     "ci:lint:backend": "pnpm --filter booking-system lint",
     "ci:lint:frontend": "pnpm --filter booking-system-frontend lint",
     "ci:test:e2e:backend": "pnpm --filter booking-system test:e2e -- app.e2e-spec.ts",
-    "ci:test:integration:backend": "pnpm --filter booking-system test:e2e -- booking-concurrency.e2e-spec.ts",
+    "ci:test:integration:backend": "pnpm --filter booking-system test:e2e -- booking-concurrency.e2e-spec.ts public-booking-management.e2e-spec.ts",
     "ci:test:e2e:frontend": "pnpm --filter booking-system-frontend test:e2e",
     "test:e2e:docker:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-e2e.ps1",
     "test:e2e:docker:unix": "sh scripts/run-e2e.sh",

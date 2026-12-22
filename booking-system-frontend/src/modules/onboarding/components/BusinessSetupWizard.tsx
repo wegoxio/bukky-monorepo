@@ -1,9 +1,18 @@
 'use client';
 import PaymentMethodsManager from '@/modules/payments/PaymentMethodsManager';
 import TimezoneSelect from '@/modules/ui/TimezoneSelect';
+import CountrySelect from '@/modules/ui/CountrySelect';
 import ServicePaymentEditor from '@/modules/payments/ServicePaymentEditor';
 import type { PaymentPrice, PaymentRate } from '@/types/payment.types';
 import { validateHours } from '../utils/setup-hours';
+import {
+  DEFAULT_COUNTRY_ISO2,
+  findCountryIso2ByName,
+  getCountryMapCenter,
+  hasCountryIso2,
+} from '@/modules/locations/constants/country-centers';
+import { detectResidenceCountryIso2 } from '@/modules/locations/utils/residence-country';
+import { useGeolocation } from '@/modules/locations/hooks/use-geolocation';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -36,6 +45,10 @@ type Setup = {
     longitude: string;
     timezone: string;
     business_hours: BusinessHours;
+    city?: string | null;
+    state?: string | null;
+    country?: string | null;
+    postal_code?: string | null;
   } | null;
   employee: { name: string; email: string; owner_user_id: string | null } | null;
   service: {
@@ -58,6 +71,13 @@ const defaultHours = (): BusinessHours =>
   }));
 const inputClass =
   'mt-1 w-full rounded-xl border border-border bg-surface px-3 py-3 text-sm focus:outline-accent';
+function alignTimezone(nextCountry: string, current: string): string {
+  const center = getCountryMapCenter(nextCountry);
+  if (center.timezones.includes(current)) return current;
+  const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  if (center.timezones.includes(browserTimezone)) return browserTimezone;
+  return center.timezones[0] ?? current;
+}
 const buttonClass =
   'rounded-xl bg-accent px-5 py-3 font-semibold text-accent-text disabled:opacity-50';
 
@@ -68,6 +88,7 @@ export default function BusinessSetupWizard() {
   const [data, setData] = useState<Setup | null>(null);
   const [stage, setStage] = useState(0);
   const heading = useRef<HTMLLegendElement>(null);
+  const requestedPosition = useRef(false);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -77,6 +98,9 @@ export default function BusinessSetupWizard() {
   const [error, setError] = useState('');
   const [location, setLocation] = useState({ name: '', address_line: '', timezone: 'UTC' });
   const [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [country, setCountry] = useState(DEFAULT_COUNTRY_ISO2);
+  const [place, setPlace] = useState({ city: '', state: '', postal_code: '' });
+  const { locating, request: requestGeolocation } = useGeolocation();
   const [hours, setHours] = useState<BusinessHours>(defaultHours);
   const [schedule, setSchedule] = useState<BusinessHours>(defaultHours);
   const [professional, setProfessional] = useState({ myself: true, name: '', email: '' });
@@ -89,9 +113,21 @@ export default function BusinessSetupWizard() {
     currency: 'USD',
     requires_confirmation: false,
   });
-  const [results, setResults] = useState<Array<{ display_name: string; lat: string; lon: string }>>(
-    [],
-  );
+  const [results, setResults] = useState<
+    Array<{
+      display_name: string;
+      lat: string;
+      lon: string;
+      address?: {
+        city?: string;
+        town?: string;
+        state?: string;
+        country?: string;
+        postcode?: string;
+        country_code?: string;
+      };
+    }>
+  >([]);
   const [searching, setSearching] = useState(false);
   const [preview, setPreview] = useState<{
     date: string;
@@ -99,6 +135,7 @@ export default function BusinessSetupWizard() {
     slots: Array<{ start_at_utc: string; end_at_utc: string }>;
   } | null>(null);
   const steps = businessSetupSteps(data?.model ?? 'TEAM');
+  const countryCenter = getCountryMapCenter(country);
   const serviceStage = data?.model === 'SOLO_PROVIDER' ? 2 : 3;
   const methodsStage = serviceStage + 1;
   const pricingStage = serviceStage + 2;
@@ -120,14 +157,28 @@ export default function BusinessSetupWizard() {
           latitude: Number(next.location.latitude),
           longitude: Number(next.location.longitude),
         });
+        setPlace({
+          city: next.location.city ?? '',
+          state: next.location.state ?? '',
+          postal_code: next.location.postal_code ?? '',
+        });
+        const savedCountry = findCountryIso2ByName(next.location.country);
+        if (savedCountry && hasCountryIso2(savedCountry)) setCountry(savedCountry);
         setHours(
           next.location.business_hours.length ? next.location.business_hours : defaultHours(),
         );
-      } else
+      } else {
+        const detected = detectResidenceCountryIso2();
+        const center = getCountryMapCenter(detected);
+        const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        setCountry(detected);
         setLocation((old) => ({
           ...old,
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+          timezone: center.timezones.includes(browserTimezone)
+            ? browserTimezone
+            : (center.timezones[0] ?? browserTimezone),
         }));
+      }
       if (next.employee)
         setProfessional({
           myself: next.employee.owner_user_id === user?.id,
@@ -212,13 +263,12 @@ export default function BusinessSetupWizard() {
     setSearching(true);
     setError('');
     try {
-      const response = await fetch(
-        '/api/geocoding?' + new URLSearchParams({ q: location.address_line }),
-      );
+      const params = new URLSearchParams({ q: location.address_line, country });
+      const response = await fetch('/api/geocoding?' + params);
       if (!response.ok)
         throw Error('No pudimos buscar la dirección. Puedes ubicarla directamente en el mapa.');
       const body = (await response.json()) as {
-        results: Array<{ display_name: string; lat: string; lon: string }>;
+        results: typeof results;
       };
       setResults(body.results);
       if (!body.results.length)
@@ -231,6 +281,92 @@ export default function BusinessSetupWizard() {
       setSearching(false);
     }
   }
+  function changeCountry(nextCountry: string) {
+    setCountry(nextCountry);
+    setPoint(null);
+    setPlace({ city: '', state: '', postal_code: '' });
+    setLocation((old) => ({ ...old, timezone: alignTimezone(nextCountry, old.timezone) }));
+  }
+  const applyAddressDetails = useCallback(
+    (address?: {
+      city?: string;
+      town?: string;
+      state?: string;
+      country?: string;
+      postcode?: string;
+      country_code?: string;
+    }) => {
+      if (!address) return;
+      setPlace({
+        city: address.city ?? address.town ?? '',
+        state: address.state ?? '',
+        postal_code: address.postcode ?? '',
+      });
+      const iso2 =
+        (address.country_code ?? '').toUpperCase() || findCountryIso2ByName(address.country);
+      if (iso2 && hasCountryIso2(iso2)) {
+        setCountry(iso2);
+        setLocation((old) => ({ ...old, timezone: alignTimezone(iso2, old.timezone) }));
+      }
+    },
+    [],
+  );
+  const reverseGeocode = useCallback(
+    async (latitude: number, longitude: number) => {
+      try {
+        const params = new URLSearchParams({ lat: String(latitude), lon: String(longitude) });
+        const response = await fetch('/api/geocoding?' + params);
+        if (!response.ok) return;
+        const body = (await response.json()) as {
+          result?: {
+            display_name: string;
+            address?: {
+              city?: string;
+              town?: string;
+              state?: string;
+              country?: string;
+              postcode?: string;
+              country_code?: string;
+            };
+          } | null;
+        };
+        const result = body.result;
+        if (!result) return;
+        applyAddressDetails(result.address);
+        setLocation((old) =>
+          old.address_line.trim()
+            ? old
+            : { ...old, address_line: result.display_name.slice(0, 255) },
+        );
+      } catch {
+        // el marcador ya quedó colocado; la dirección se puede ajustar a mano
+      }
+    },
+    [applyAddressDetails],
+  );
+  const requestCurrentPosition = useCallback(
+    (silent = false) => {
+      requestGeolocation(
+        (position) => {
+          setPoint(position);
+          void reverseGeocode(position.latitude, position.longitude);
+        },
+        () => {
+          if (!silent)
+            setError('No pudimos obtener tu ubicación. Puedes marcarla manualmente en el mapa.');
+        },
+      );
+    },
+    [requestGeolocation, reverseGeocode],
+  );
+  // Al llegar al paso de dirección se intenta ubicar al usuario: si concede
+  // permiso, el mapa queda sobre su posición real; si no, se mantiene el
+  // país deducido de la zona horaria del dispositivo.
+  useEffect(() => {
+    if (stage !== 0 || !data || data.location || requestedPosition.current) return;
+    requestedPosition.current = true;
+    requestCurrentPosition(true);
+  }, [stage, data, requestCurrentPosition]);
   async function save() {
     if (!token || !data || busy || editingPayment) return;
     setError('');
@@ -247,13 +383,17 @@ export default function BusinessSetupWizard() {
         try {
           new Intl.DateTimeFormat('es', { timeZone: location.timezone }).format();
         } catch {
-          throw Error('Selecciona una zona horaria válida, por ejemplo Europe/Madrid.');
+          throw Error('Selecciona una zona horaria válida para la sucursal.');
         }
         endpoint = 'address';
         body = {
           name: location.name,
           address_line: location.address_line,
           timezone: location.timezone,
+          city: place.city || undefined,
+          state: place.state || undefined,
+          country: getCountryMapCenter(country).label,
+          postal_code: place.postal_code || undefined,
           ...point,
         };
       } else if (stage === 1) {
@@ -457,30 +597,52 @@ export default function BusinessSetupWizard() {
                   {searching ? 'Buscando…' : 'Buscar dirección'}
                 </button>
                 {results.length > 0 && (
-                  <ul className="space-y-2">
-                    {results.map((r, i) => (
-                      <li key={i}>
-                        <button
-                          type="button"
-                          className="w-full rounded-xl border border-border p-3 text-left text-sm"
-                          onClick={() => {
-                            setLocation({
-                              ...location,
-                              address_line: r.display_name.slice(0, 255),
-                            });
-                            setPoint({ latitude: Number(r.lat), longitude: Number(r.lon) });
-                            setResults([]);
-                          }}
-                        >
-                          {r.display_name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="max-h-64 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface p-2 shadow-theme-card">
+                    <ul className="space-y-1.5">
+                      {results.map((r, i) => (
+                        <li key={i}>
+                          <button
+                            type="button"
+                            className="w-full rounded-xl border border-border-soft p-3 text-left text-sm transition hover:bg-surface-soft focus:outline-accent"
+                            onClick={() => {
+                              setLocation({
+                                ...location,
+                                address_line: r.display_name.slice(0, 255),
+                              });
+                              setPoint({ latitude: Number(r.lat), longitude: Number(r.lon) });
+                              applyAddressDetails(r.address);
+                              setResults([]);
+                            }}
+                          >
+                            {r.display_name}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="block flex-1 text-sm">
+                    País
+                    <CountrySelect value={country} onChange={changeCountry} />
+                    <span className="mt-2 block text-xs text-muted">
+                      Abrimos el mapa en tu país para que encirres la dirección más rápido. Si
+                      cambias el país, vuelve a marcar la ubicación.
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={locating}
+                    onClick={() => requestCurrentPosition()}
+                    className="rounded-xl border border-border px-4 py-2 text-sm disabled:opacity-50"
+                  >
+                    {locating ? 'Ubicando…' : 'Usar mi ubicación'}
+                  </button>
+                </div>
                 <LocationMap
-                  latitude={point?.latitude ?? 40.4168}
-                  longitude={point?.longitude ?? -3.7038}
+                  latitude={point?.latitude ?? countryCenter.latitude}
+                  longitude={point?.longitude ?? countryCenter.longitude}
+                  zoom={point ? 16 : countryCenter.zoom}
                   onChange={(latitude, longitude) => setPoint({ latitude, longitude })}
                 />
                 <p className="text-xs text-muted">
@@ -606,7 +768,7 @@ export default function BusinessSetupWizard() {
               </>
             )}
             {stage === methodsStage && (
-              <PaymentMethodsManager onEditingChange={setEditingPayment} />
+              <PaymentMethodsManager onEditingChange={setEditingPayment} cancelLabel="Volver" />
             )}
             {stage === pricingStage && (
               <ServicePaymentEditor

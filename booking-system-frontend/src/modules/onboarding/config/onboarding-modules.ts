@@ -1,5 +1,6 @@
 import type { User } from '@/types/user.types';
 import type { DriveStep } from 'driver.js';
+import type { OnboardingModuleRequirement } from '@/modules/onboarding/config/onboarding-availability';
 import {
   BarChart3,
   BookOpenCheck,
@@ -28,6 +29,7 @@ export type OnboardingModule = {
   icon: LucideIcon;
   targetSelectors: string[];
   steps: DriveStep[];
+  requirement?: OnboardingModuleRequirement;
 };
 
 const sharedDriverPopover = {
@@ -253,6 +255,16 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
     durationLabel: '5 min aprox.',
     tags: ['ingresos', 'filtros', 'excel'],
     icon: BarChart3,
+    requirement: {
+      planFeature: 'advanced_reports',
+      excludedOperatingModels: ['SOLO_PROVIDER'],
+      messages: {
+        planFeature:
+          'Los reportes avanzados no están incluidos en tu plan actual. Revisa Plan y facturación para activarlos.',
+        accountType:
+          'Los reportes avanzados no están disponibles en cuentas individuales. Cambia la modalidad a equipo o revisa tu plan para habilitarlos.',
+      },
+    },
     targetSelectors: [
       "[data-tour='reports-header']",
       "[data-tour='reports-actions']",

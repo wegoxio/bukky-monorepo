@@ -44,6 +44,26 @@ import {
 
 type CurrentUser = { sub: string; role: 'SUPER_ADMIN' | 'TENANT_ADMIN'; tenant_id: string | null };
 
+type UsageMetric =
+  'active_admins' | 'active_employees' | 'active_services' | 'monthly_bookings' | 'locations';
+
+/**
+ * En modalidad Individual el modelo ya fija un administrador y un profesional activos, por lo que
+ * alcanzar ese cupo no es un exceso del plan. El aviso de consumo solo aplica cuando el plan
+ * contratado amplía esa base, es decir, cuando el negocio escala su plan.
+ */
+const INDIVIDUAL_BASELINE_LIMITS: Partial<Record<UsageMetric, number>> = {
+  active_admins: 1,
+  active_employees: 1,
+  locations: 1,
+};
+
+function exceedsIndividualBaseline(metric: UsageMetric, limit: number): boolean {
+  const baseline = INDIVIDUAL_BASELINE_LIMITS[metric];
+  if (baseline === undefined) return true;
+  return limit > baseline;
+}
+
 @Injectable()
 export class BillingService {
   private readonly logger = new Logger(BillingService.name);
@@ -411,10 +431,14 @@ export class BillingService {
   async getTenantBilling(tenantId: string, includeInternalPlans = false) {
     const account = await this.accounts.findOne({ where: { tenant_id: tenantId } });
     if (!account) throw new NotFoundException('Cuenta de facturación no encontrada.');
-    const [tenant] = await this.dataSource.query<Array<{ id: string; name: string; slug: string }>>(
-      'SELECT id,name,slug FROM tenants WHERE id=$1::uuid LIMIT 1',
-      [tenantId],
-    );
+    const [tenant] = await this.dataSource.query<
+      Array<{
+        id: string;
+        name: string;
+        slug: string;
+        operating_model: 'SOLO_PROVIDER' | 'TEAM';
+      }>
+    >('SELECT id,name,slug,operating_model FROM tenants WHERE id=$1::uuid LIMIT 1', [tenantId]);
     if (!tenant) throw new NotFoundException('Negocio no encontrado.');
     const subscription = await this.subscriptions
       .createQueryBuilder('subscription')
@@ -1440,6 +1464,7 @@ export class BillingService {
       });
     }
     if (context.usage) {
+      const individual = context.tenant?.operating_model === 'SOLO_PROVIDER';
       for (const metric of [
         'active_admins',
         'active_employees',
@@ -1448,6 +1473,7 @@ export class BillingService {
       ] as const) {
         const limit = subscription.limits_snapshot[metric];
         const used = context.usage[metric];
+        if (individual && !exceedsIndividualBaseline(metric, limit)) continue;
         const threshold = used >= limit ? 100 : used >= limit * 0.8 ? 80 : 0;
         if (threshold)
           notices.push({

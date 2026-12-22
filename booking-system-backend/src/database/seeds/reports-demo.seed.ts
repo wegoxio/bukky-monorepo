@@ -7,6 +7,8 @@ import { Booking } from '../../bookings/entities/booking.entity';
 import { BookingItem } from '../../bookings/entities/booking-item.entity';
 import { BookingReminder } from '../../reminders/entities/booking-reminder.entity';
 import { Employee } from '../../employees/entities/employee.entity';
+import { EmployeeScheduleRule } from '../../bookings/entities/employee-schedule-rule.entity';
+import { Location } from '../../locations/entities/location.entity';
 import { Service } from '../../services/entity/service.entity';
 import { Tenant } from '../../tenant/entities/tenant.entity';
 import { User } from '../../users/entities/user.entity';
@@ -324,6 +326,8 @@ async function main() {
   const usersRepo = AppDataSource.getRepository(User);
   const employeesRepo = AppDataSource.getRepository(Employee);
   const servicesRepo = AppDataSource.getRepository(Service);
+  const locationsRepo = AppDataSource.getRepository(Location);
+  const scheduleRulesRepo = AppDataSource.getRepository(EmployeeScheduleRule);
   const bookingsRepo = AppDataSource.getRepository(Booking);
   const bookingItemsRepo = AppDataSource.getRepository(BookingItem);
   const remindersRepo = AppDataSource.getRepository(BookingReminder);
@@ -336,12 +340,51 @@ async function main() {
       name: tenantName,
       slug: tenantSlug,
       is_active: true,
+      setup_required: false,
+      public_email: adminEmail,
     });
     tenant = await tenantRepo.save(tenant);
   } else {
     tenant.name = tenantName;
     tenant.is_active = true;
+    tenant.setup_required = false;
     tenant = await tenantRepo.save(tenant);
+  }
+
+  let location = await locationsRepo.findOne({
+    where: { tenant_id: tenant.id, slug: 'principal' },
+  });
+  if (!location) {
+    location = locationsRepo.create({
+      tenant_id: tenant.id,
+      name: `${tenantName} - Principal`,
+      slug: 'principal',
+      status: 'ACTIVE',
+      is_primary: true,
+      is_active: true,
+      is_public: true,
+      address_line: 'Dirección pendiente de configurar',
+      city: 'Caracas',
+      state: 'Distrito Capital',
+      country: 'Venezuela',
+      postal_code: null,
+      latitude: '10.4969000',
+      longitude: '-66.8538000',
+      timezone: 'America/Caracas',
+      phone: null,
+      whatsapp: null,
+      email: null,
+      arrival_instructions: null,
+      business_hours: Array.from({ length: 7 }, (_, day) => ({
+        day_of_week: day,
+        is_open: day > 0 && day < 6,
+        intervals: day > 0 && day < 6 ? [{ start: '08:00', end: '18:00' }] : [],
+      })),
+    });
+    location = await locationsRepo.save(location);
+  } else {
+    location.is_active = true;
+    location = await locationsRepo.save(location);
   }
 
   const passwordHash = await argon2.hash(adminPassword);
@@ -405,6 +448,33 @@ async function main() {
     employees.push(employee);
   }
 
+  await AppDataSource.query(
+    `INSERT INTO employee_locations(employee_id, location_id, is_primary, is_active)
+     SELECT e.id, $1, true, true FROM employees e WHERE e.tenant_id = $2
+     ON CONFLICT (employee_id, location_id) DO NOTHING`,
+    [location.id, tenant.id],
+  );
+
+  await AppDataSource.query(
+    `DELETE FROM employee_schedule_rules WHERE employee_id = ANY($1::uuid[])`,
+    [employees.map((employee) => employee.id)],
+  );
+  await scheduleRulesRepo.save(
+    employees.flatMap((employee) =>
+      [1, 2, 3, 4, 5].map((day) =>
+        scheduleRulesRepo.create({
+          tenant_id: tenant.id,
+          employee_id: employee.id,
+          location_id: location.id,
+          day_of_week: day,
+          start_time_local: '08:00',
+          end_time_local: '18:00',
+          is_active: true,
+        }),
+      ),
+    ),
+  );
+
   const services: Service[] = [];
   for (const profile of SERVICE_PROFILES) {
     let service = await servicesRepo.findOne({
@@ -458,6 +528,13 @@ async function main() {
     service = await servicesRepo.save(service);
     services.push(service);
   }
+
+  await AppDataSource.query(
+    `INSERT INTO service_locations(service_id, location_id, is_active)
+     SELECT s.id, $1, true FROM services s WHERE s.tenant_id = $2
+     ON CONFLICT (service_id, location_id) DO NOTHING`,
+    [location.id, tenant.id],
+  );
 
   await bookingsRepo
     .createQueryBuilder()
@@ -561,6 +638,7 @@ async function main() {
     let booking = bookingsRepo.create({
       tenant_id: tenant.id,
       employee_id: employee.id,
+      location_id: location.id,
       start_at_utc: startAtUtc,
       end_at_utc: endAtUtc,
       busy_start_at_utc: busyStartAtUtc,
@@ -626,6 +704,7 @@ async function main() {
         remindersRepo.create({
           tenant_id: tenant.id,
           booking_id: booking.id,
+          booking_start_at_utc: booking.start_at_utc,
           audience: 'CUSTOMER',
           channel: 'EMAIL',
           type: 'DAY_BEFORE_17H',
@@ -659,6 +738,7 @@ async function main() {
         remindersRepo.create({
           tenant_id: tenant.id,
           booking_id: booking.id,
+          booking_start_at_utc: booking.start_at_utc,
           audience: 'EMPLOYEE',
           channel: 'EMAIL',
           type: 'DAY_BEFORE_17H',
@@ -694,6 +774,7 @@ async function main() {
 
   console.log('✅ Seed de reportes completado');
   console.log(`   Tenant: ${tenant.name} (${tenant.slug})`);
+  console.log(`   Sede: ${location.name} (${location.slug})`);
   console.log(`   Tenant admin: ${tenantAdmin.email}`);
   console.log(`   Empleados activos: ${employees.length}`);
   console.log(`   Servicios activos: ${services.length}`);

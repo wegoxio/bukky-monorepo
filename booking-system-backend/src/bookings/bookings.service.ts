@@ -531,7 +531,7 @@ export class BookingsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!lockedEmployee) {
-        throw new NotFoundException('No se encontrÃ³ el profesional');
+        throw new NotFoundException('No se encontró el profesional');
       }
 
       const conflictingBooking = await manager.getRepository(Booking).findOne({
@@ -914,7 +914,7 @@ export class BookingsService {
         .andWhere('booking.tenant_id = :tenantId', { tenantId })
         .getOne();
       if (!booking) {
-        throw new NotFoundException('No se encontrÃ³ la cita');
+        throw new NotFoundException('No se encontró la cita');
       }
 
       const previousStatus = booking.status;
@@ -1126,7 +1126,12 @@ export class BookingsService {
       await lockTenantOperations(manager, booking.tenant_id);
       const current = await manager
         .getRepository(Booking)
-        .findOne({ where: { id: booking.id }, lock: { mode: 'pessimistic_write' } });
+        .createQueryBuilder('booking')
+        .setLock('pessimistic_write', undefined, ['booking'])
+        .leftJoinAndSelect('booking.items', 'items')
+        .where('booking.id = :id', { id: booking.id })
+        .andWhere('booking.tenant_id = :tenantId', { tenantId: booking.tenant_id })
+        .getOne();
       if (!current || !['PENDING', 'CONFIRMED'].includes(current.status))
         throw new ConflictException('Solo puedes modificar los datos de una cita activa.');
       const previousCustomerId = current.customer_id;

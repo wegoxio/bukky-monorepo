@@ -580,14 +580,16 @@ export class TenantSettingsService {
 
     if (fileSizeBytes > maxSizeBytes) {
       throw new BadRequestException(
-        `File too large for ${assetType}. Maximum allowed is ${this.formatBytes(maxSizeBytes)}.`,
+        `El archivo supera el tamaño permitido para ${assetType}. El máximo es ${this.formatBytes(
+          maxSizeBytes,
+        )}.`,
       );
     }
 
     const detectedFormat = this.detectAssetFormat(file.buffer);
     if (!detectedFormat) {
       throw new BadRequestException(
-        'Unsupported image file. Allowed formats: PNG, JPG, WEBP, ICO.',
+        'Formato de imagen no compatible. Formatos permitidos: PNG, JPG, WEBP, ICO.',
       );
     }
 
@@ -598,7 +600,9 @@ export class TenantSettingsService {
       }
 
       if (!this.isMimeCompatibleWithFormat(declaredMime, detectedFormat)) {
-        throw new BadRequestException('File MIME type does not match the actual file content.');
+        throw new BadRequestException(
+          'El tipo MIME del archivo no coincide con el contenido real.',
+        );
       }
     }
 

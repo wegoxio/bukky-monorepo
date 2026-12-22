@@ -8,9 +8,17 @@ type Props = {
   latitude: number;
   longitude: number;
   onChange: (latitude: number, longitude: number) => void;
+  zoom?: number;
 };
 
-export default function BukkyLocationMap({ latitude, longitude, onChange }: Props) {
+const DEFAULT_ZOOM = 16;
+
+export default function BukkyLocationMap({
+  latitude,
+  longitude,
+  onChange,
+  zoom = DEFAULT_ZOOM,
+}: Props) {
   const marker = useMemo(
     () =>
       L.divIcon({
@@ -26,7 +34,7 @@ export default function BukkyLocationMap({ latitude, longitude, onChange }: Prop
     <div className="bukky-location-map relative h-[300px] overflow-hidden rounded-2xl border border-border">
       <MapContainer
         center={[latitude, longitude]}
-        zoom={16}
+        zoom={zoom}
         scrollWheelZoom
         className="h-full w-full"
       >
@@ -35,7 +43,7 @@ export default function BukkyLocationMap({ latitude, longitude, onChange }: Prop
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           maxZoom={19}
         />
-        <MapSync latitude={latitude} longitude={longitude} />
+        <MapSync latitude={latitude} longitude={longitude} zoom={zoom} />
         <MapInteraction onChange={onChange} />
         <Marker
           position={[latitude, longitude]}
@@ -56,13 +64,21 @@ export default function BukkyLocationMap({ latitude, longitude, onChange }: Prop
   );
 }
 
-function MapSync({ latitude, longitude }: { latitude: number; longitude: number }) {
+function MapSync({
+  latitude,
+  longitude,
+  zoom,
+}: {
+  latitude: number;
+  longitude: number;
+  zoom: number;
+}) {
   const map = useMap();
   useEffect(() => {
     map.invalidateSize();
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    map.setView([latitude, longitude], Math.max(map.getZoom(), 16), { animate: !reduced });
-  }, [latitude, longitude, map]);
+    map.setView([latitude, longitude], zoom, { animate: !reduced });
+  }, [latitude, longitude, zoom, map]);
   return null;
 }
 

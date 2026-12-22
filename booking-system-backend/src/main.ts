@@ -1,10 +1,11 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { setupSwagger } from './swagger';
+import { SpanishExceptionFilter } from './common/errors/spanish-exception.filter';
+import { SpanishValidationPipe } from './common/errors/spanish-validation.pipe';
 import type { Express } from 'express';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 
@@ -95,13 +96,10 @@ async function bootstrap() {
 
   app.enableCors(corsOptions);
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+  // Los mensajes de error se emiten siempre en español: el pipe traduce las
+  // reglas de class-validator y el filtro traduce los errores del framework.
+  app.useGlobalFilters(new SpanishExceptionFilter());
+  app.useGlobalPipes(new SpanishValidationPipe());
 
   setupSwagger(app);
 

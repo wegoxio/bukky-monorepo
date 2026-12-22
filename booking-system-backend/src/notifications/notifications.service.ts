@@ -1,10 +1,20 @@
-import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Booking } from '../bookings/entities/booking.entity';
 import { S3StorageService } from '../tenant-settings/services/s3-storage.service';
+import { normalizeThemeSettings } from '../tenant-settings/tenant-theme.utils';
 import { TenantSettingsService } from '../tenant-settings/tenant-settings.service';
 import { Tenant } from '../tenant/entities/tenant.entity';
+import type { CurrentJwtUser } from '../auth/types';
 import { Repository } from 'typeorm';
 import { Location } from '../locations/entities/location.entity';
 import { buildBookingLifecycleEmail } from './templates/booking-email.template';
@@ -21,6 +31,21 @@ import type {
   MailRecipient,
 } from './notifications.types';
 import { EMAIL_PROVIDER, type EmailProvider } from './providers/email-provider.interface';
+import type {
+  EmailPreviewAudience,
+  EmailPreviewBookingEvent,
+  EmailPreviewQueryDto,
+  EmailPreviewTemplate,
+} from './dto/email-preview.dto';
+
+export type EmailPreviewResponse = {
+  template: EmailPreviewTemplate;
+  event: EmailPreviewBookingEvent | null;
+  audience: EmailPreviewAudience | null;
+  subject: string;
+  html: string;
+  text: string;
+};
 
 @Injectable()
 export class NotificationsService {
@@ -291,6 +316,160 @@ export class NotificationsService {
       idempotencyKey: input.idempotencyKey,
       fallbackUrl: input.resetUrl,
     });
+  }
+
+  async buildEmailPreview(
+    dto: EmailPreviewQueryDto,
+    currentUser: CurrentJwtUser,
+  ): Promise<EmailPreviewResponse> {
+    const tenantId = currentUser.tenant_id;
+    if (!tenantId) {
+      throw new BadRequestException('No hay un negocio asociado para previsualizar el correo.');
+    }
+
+    const business = await this.buildAccessEmailBusinessContext(tenantId);
+    if (!business) {
+      throw new NotFoundException('No encontramos la configuración del negocio.');
+    }
+
+    const previewBusiness = this.applyEmailPreviewOverrides(business, dto);
+    const template = dto.template ?? 'BOOKING';
+
+    try {
+      if (template === 'ACCOUNT_ACCESS') {
+        const appPublicUrl = this.resolvePreviewAppPublicUrl();
+        const rendered = buildTenantAdminInvitationEmail({
+          tenantName: previewBusiness.tenantName,
+          setupUrl: this.buildPreviewUrl(appPublicUrl, '/onboarding'),
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          appPublicUrl,
+          assetBaseUrl: this.resolveMailAssetBaseUrl(appPublicUrl),
+          brandLogoUrl: this.resolveMailBrandLogoUrl(appPublicUrl),
+          business: previewBusiness,
+        });
+
+        return {
+          template,
+          event: null,
+          audience: null,
+          subject: rendered.subject,
+          html: rendered.html,
+          text: rendered.text,
+        };
+      }
+
+      const event = dto.event ?? 'BOOKING_CONFIRMED';
+      const audience = dto.audience ?? 'CUSTOMER';
+      const appPublicUrl = this.resolvePreviewAppPublicUrl();
+      const rendered = buildBookingLifecycleEmail({
+        event,
+        audience,
+        business: previewBusiness,
+        booking: this.buildEmailPreviewBookingPayload(),
+        appPublicUrl,
+        assetBaseUrl: this.resolveMailAssetBaseUrl(appPublicUrl),
+        managementUrl:
+          audience === 'CUSTOMER'
+            ? this.buildPreviewUrl(appPublicUrl, '/bookings/manage/vista-previa')
+            : null,
+      });
+
+      return {
+        template,
+        event,
+        audience,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      };
+    } catch (error) {
+      this.logger.error(`Unable to build email preview for tenant ${tenantId}: ${String(error)}`);
+      throw new InternalServerErrorException('No pudimos generar la vista previa del correo.');
+    }
+  }
+
+  private applyEmailPreviewOverrides(
+    business: BookingNotificationBusinessContext,
+    dto: EmailPreviewQueryDto,
+  ): BookingNotificationBusinessContext {
+    const themeInput: Record<string, string> = { ...business.theme };
+    const themeKeys = ['primary', 'secondary', 'tertiary', 'textPrimary', 'textSecondary'] as const;
+
+    themeKeys.forEach((key) => {
+      const value = dto[key];
+      if (typeof value === 'string' && value.trim().length > 0) {
+        themeInput[key] = value.trim();
+      }
+    });
+
+    const appName = dto.appName?.trim();
+    const logoUrl = dto.logoUrl?.trim();
+
+    return {
+      ...business,
+      theme: normalizeThemeSettings(themeInput),
+      branding: {
+        ...business.branding,
+        ...(appName ? { appName } : {}),
+        ...(logoUrl ? { logoUrl } : {}),
+      },
+      logoKey: logoUrl ? null : business.logoKey,
+    };
+  }
+
+  private buildEmailPreviewBookingPayload(): BookingNotificationPayload {
+    const startAtUtc = new Date();
+    startAtUtc.setUTCDate(startAtUtc.getUTCDate() + 1);
+    startAtUtc.setUTCHours(15, 0, 0, 0);
+    const endAtUtc = new Date(startAtUtc.getTime() + 60 * 60 * 1000);
+
+    return {
+      locationName: 'Sucursal principal',
+      locationArrivalInstructions: 'El acceso vehicular está en la entrada lateral.',
+      bookingId: 'vista-previa',
+      updatedAt: new Date(),
+      status: 'CONFIRMED',
+      customerName: 'María González',
+      customerEmail: 'cliente@ejemplo.com',
+      customerPhone: '+58 412 123 4567',
+      employeeName: 'Ana Pérez',
+      employeeEmail: 'equipo@ejemplo.com',
+      employeeTimezone: 'America/Caracas',
+      startAtUtc,
+      endAtUtc,
+      durationMinutes: 60,
+      totalPrice: '47.00',
+      currency: 'USD',
+      source: 'MANUAL',
+      notes: 'Confirma por WhatsApp al llegar.',
+      cancellationReason: null,
+      services: [
+        {
+          name: 'Fade premium',
+          durationMinutes: 45,
+          price: '35.00',
+          currency: 'USD',
+          instructions: 'Trae el cabello limpio y húmedo.',
+        },
+        {
+          name: 'Barba + perfilado',
+          durationMinutes: 15,
+          price: '12.00',
+          currency: 'USD',
+          instructions: null,
+        },
+      ],
+    };
+  }
+
+  private resolvePreviewAppPublicUrl(): string {
+    const appPublicUrl = this.configService.get<string>('APP_PUBLIC_URL')?.trim();
+    return appPublicUrl || 'http://localhost:3000';
+  }
+
+  private buildPreviewUrl(appPublicUrl: string, path: string): string {
+    const base = appPublicUrl.endsWith('/') ? appPublicUrl : `${appPublicUrl}/`;
+    return new URL(path.replace(/^\/+/, ''), base).toString();
   }
 
   private async buildBookingNotificationContext(booking: Booking): Promise<{

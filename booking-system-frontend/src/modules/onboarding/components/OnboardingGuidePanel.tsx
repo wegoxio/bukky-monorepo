@@ -2,6 +2,11 @@
 import { useProductAccess } from '@/context/ProductAccessContext';
 
 import { useAuth } from '@/context/AuthContext';
+import { billingService } from '@/modules/billing/services/billing.service';
+import {
+  getOnboardingModuleAvailability,
+  type OnboardingAvailability,
+} from '@/modules/onboarding/config/onboarding-availability';
 import {
   getOnboardingModulesForRole,
   ONBOARDING_EMPTY_ICON,
@@ -9,18 +14,26 @@ import {
 } from '@/modules/onboarding/config/onboarding-modules';
 import { onboardingService } from '@/modules/onboarding/services/onboarding.service';
 import { consumeOnboardingAutoStart } from '@/modules/onboarding/utils/onboarding-auto-start';
+import {
+  getModuleProgressKey,
+  orderModulesByCompletion,
+} from '@/modules/onboarding/utils/onboarding-module-order';
 import { emitOnboardingProgressChanged } from '@/modules/onboarding/utils/onboarding-progress-events';
 import type { OnboardingProgressItem } from '@/types/onboarding.types';
+import type { OperatingModel } from '@/types/tenant.types';
 import type { Driver, DriveStep } from 'driver.js';
 import {
   CheckCircle2,
   ChevronRight,
   CircleHelp,
+  Info,
   LoaderCircle,
+  LockKeyhole,
   Play,
   RotateCcw,
   X,
 } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
@@ -65,38 +78,53 @@ async function waitForAvailableTourSteps(steps: DriveStep[]): Promise<DriveStep[
   return latestAvailableSteps;
 }
 
-function getProgressKey(module: OnboardingModule): string {
-  return `${module.key}:${module.version}`;
-}
-
 export default function OnboardingGuidePanel() {
   const router = useRouter();
   const pathname = usePathname();
   const { token, user } = useAuth();
-  const { tenant } = useProductAccess();
+  const { tenant, ready: isAccessReady } = useProductAccess();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoadingProgress, setIsLoadingProgress] = useState(false);
   const [hasLoadedProgress, setHasLoadedProgress] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [runningModuleKey, setRunningModuleKey] = useState<string | null>(null);
   const [completedModules, setCompletedModules] = useState<OnboardingProgressItem[]>([]);
+  const [planFeatures, setPlanFeatures] = useState<Record<string, boolean | number> | null>(null);
+  const [isPlanReady, setIsPlanReady] = useState(false);
   const driverRef = useRef<Driver | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const pendingModuleRef = useRef<OnboardingModule | null>(null);
   const runningModuleRef = useRef<OnboardingModule | null>(null);
   const autoStartAttemptedRef = useRef(false);
   const pathnameRef = useRef(pathname);
+  const planFeaturesRef = useRef<Record<string, boolean | number> | null>(null);
+  const planRequestRef = useRef<Promise<void> | null>(null);
+  const operatingModelRef = useRef<OperatingModel | null>(null);
+
+  const userId = user?.id;
+  const userRole = user?.role;
 
   const modules = useMemo(() => {
     if (!user) return [];
     return getOnboardingModulesForRole(user.role, tenant?.operating_model);
   }, [user, tenant?.operating_model]);
 
+  const requiresEntitlement = useMemo(
+    () => modules.some((module) => Boolean(module.requirement)),
+    [modules],
+  );
+
   const completedKeys = useMemo(() => {
     return new Set(completedModules.map((item) => `${item.module_key}:${item.version}`));
   }, [completedModules]);
 
+  const orderedModules = useMemo(
+    () => orderModulesByCompletion(modules, completedKeys),
+    [completedKeys, modules],
+  );
+
   const completedCount = modules.filter((module) =>
-    completedKeys.has(getProgressKey(module)),
+    completedKeys.has(getModuleProgressKey(module)),
   ).length;
   const progressPercent = modules.length ? Math.round((completedCount / modules.length) * 100) : 0;
   const EmptyIcon = ONBOARDING_EMPTY_ICON;
@@ -150,8 +178,82 @@ export default function OnboardingGuidePanel() {
     [token, upsertCompletedModule],
   );
 
+  const ensurePlanFeatures = useCallback(async () => {
+    if (planRequestRef.current) {
+      await planRequestRef.current;
+      return;
+    }
+    if (!token || !userId) return;
+
+    if (userRole !== 'TENANT_ADMIN') {
+      planRequestRef.current = Promise.resolve();
+      planFeaturesRef.current = {};
+      setPlanFeatures({});
+      setIsPlanReady(true);
+      return;
+    }
+
+    planRequestRef.current = billingService
+      .getMine(token)
+      .then((billing) => {
+        const features = billing.subscription?.features_snapshot ?? {};
+        planFeaturesRef.current = features;
+        setPlanFeatures(features);
+      })
+      .catch(() => {
+        planFeaturesRef.current = {};
+        setPlanFeatures({});
+      })
+      .then(() => {
+        setIsPlanReady(true);
+      });
+
+    await planRequestRef.current;
+  }, [token, userId, userRole]);
+
+  const resolveAvailability = useCallback((module: OnboardingModule): OnboardingAvailability => {
+    return getOnboardingModuleAvailability(module.requirement, {
+      operatingModel: operatingModelRef.current,
+      planFeatures: planFeaturesRef.current,
+    });
+  }, []);
+
+  const availabilityByModule = useMemo(() => {
+    const map = new Map<string, OnboardingAvailability>();
+    for (const onboardingModule of modules) {
+      map.set(
+        onboardingModule.key,
+        getOnboardingModuleAvailability(onboardingModule.requirement, {
+          operatingModel: tenant?.operating_model ?? null,
+          planFeatures,
+        }),
+      );
+    }
+    return map;
+  }, [modules, planFeatures, tenant?.operating_model]);
+
+  const handleUnavailableModule = useCallback(
+    async (module: OnboardingModule, availability: OnboardingAvailability) => {
+      const message =
+        availability.message ??
+        'Esta funcionalidad no está disponible en tu plan o tipo de cuenta actual.';
+      toast(message);
+      await markModuleCompleted(module);
+    },
+    [markModuleCompleted],
+  );
+
   const startDriverForModule = useCallback(
     async (module: OnboardingModule) => {
+      if (module.requirement) {
+        await ensurePlanFeatures();
+        const availability = resolveAvailability(module);
+        if (!availability.available) {
+          await handleUnavailableModule(module, availability);
+          return;
+        }
+      }
+
       if (!isDesktopViewport()) {
         toast('La guía interactiva está optimizada para escritorio.');
         return;
@@ -202,12 +304,22 @@ export default function OnboardingGuidePanel() {
       driverRef.current = instance;
       instance.drive();
     },
-    [markModuleCompleted],
+    [ensurePlanFeatures, handleUnavailableModule, markModuleCompleted, resolveAvailability],
   );
 
   const openModule = useCallback(
     async (module: OnboardingModule) => {
       if (!token) return;
+
+      if (module.requirement) {
+        await ensurePlanFeatures();
+        const availability = resolveAvailability(module);
+        if (!availability.available) {
+          await handleUnavailableModule(module, availability);
+          return;
+        }
+      }
+
       pendingModuleRef.current = module;
 
       if (pathnameRef.current !== module.route) {
@@ -218,7 +330,14 @@ export default function OnboardingGuidePanel() {
       await startDriverForModule(module);
       pendingModuleRef.current = null;
     },
-    [router, startDriverForModule, token],
+    [
+      ensurePlanFeatures,
+      handleUnavailableModule,
+      resolveAvailability,
+      router,
+      startDriverForModule,
+      token,
+    ],
   );
 
   const resetProgress = useCallback(async () => {
@@ -263,20 +382,45 @@ export default function OnboardingGuidePanel() {
   }, [user?.id]);
 
   useEffect(() => {
+    operatingModelRef.current = tenant?.operating_model ?? null;
+  }, [tenant?.operating_model]);
+
+  useEffect(() => {
+    planRequestRef.current = null;
+    planFeaturesRef.current = null;
+    setPlanFeatures(null);
+    setIsPlanReady(false);
+    void ensurePlanFeatures();
+  }, [ensurePlanFeatures]);
+
+  useEffect(() => {
     if (!token || !user || modules.length === 0 || !hasLoadedProgress) return;
     if (autoStartAttemptedRef.current) return;
     if (!isDesktopViewport()) return;
+    if (requiresEntitlement && (!isPlanReady || !isAccessReady)) return;
 
     if (!consumeOnboardingAutoStart(user.id)) return;
     autoStartAttemptedRef.current = true;
 
     const firstIncompleteModule = modules.find(
-      (module) => !completedKeys.has(getProgressKey(module)),
+      (module) =>
+        !completedKeys.has(getModuleProgressKey(module)) && resolveAvailability(module).available,
     );
     if (!firstIncompleteModule) return;
 
     void openModule(firstIncompleteModule);
-  }, [completedKeys, hasLoadedProgress, modules, openModule, token, user]);
+  }, [
+    completedKeys,
+    hasLoadedProgress,
+    isAccessReady,
+    isPlanReady,
+    modules,
+    openModule,
+    requiresEntitlement,
+    resolveAvailability,
+    token,
+    user,
+  ]);
 
   useEffect(() => {
     const handleOpen = () => setIsOpen(true);
@@ -285,6 +429,11 @@ export default function OnboardingGuidePanel() {
       window.removeEventListener('bukky-onboarding:open', handleOpen);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    listRef.current?.scrollTo({ top: 0 });
+  }, [isOpen]);
 
   useEffect(() => {
     return () => {
@@ -351,7 +500,8 @@ export default function OnboardingGuidePanel() {
                     {completedCount} de {modules.length} recorridos completados
                   </p>
                   <p className="mt-1 text-xs text-inverse-60">
-                    Puedes completar los módulos en el orden que prefieras.
+                    Los recorridos completados pasan al final de la lista, así el siguiente
+                    pendiente queda siempre arriba.
                   </p>
                 </div>
                 <span className="rounded-full border border-inverse-10 bg-inverse-10 px-2 py-1 text-xs font-bold text-accent">
@@ -367,7 +517,7 @@ export default function OnboardingGuidePanel() {
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
             {isLoadingProgress ? (
               <div className="flex items-center gap-2 rounded-3xl border border-inverse-10 bg-[#060c17] p-4 text-sm text-inverse-70">
                 <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -382,14 +532,22 @@ export default function OnboardingGuidePanel() {
               </div>
             ) : null}
 
-            {modules.map((module) => {
+            {orderedModules.map((module) => {
               const Icon = module.icon;
-              const isCompleted = completedKeys.has(getProgressKey(module));
+              const isCompleted = completedKeys.has(getModuleProgressKey(module));
               const isRunning = runningModuleKey === module.key;
+              const isCheckingAvailability = Boolean(module.requirement) && !isPlanReady;
+              const availability =
+                availabilityByModule.get(module.key) ??
+                getOnboardingModuleAvailability(module.requirement, {
+                  operatingModel: tenant?.operating_model ?? null,
+                  planFeatures,
+                });
+              const isUnavailable = !isCheckingAvailability && !availability.available;
 
               return (
                 <article
-                  key={getProgressKey(module)}
+                  key={getModuleProgressKey(module)}
                   className="rounded-3xl border border-inverse-10 bg-[#060c17] p-4 shadow-[0_18px_50px_rgba(0,0,0,0.18)]"
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -407,10 +565,32 @@ export default function OnboardingGuidePanel() {
                         <CheckCircle2 className="h-3 w-3" />
                         Hecho
                       </span>
+                    ) : isUnavailable ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-amber-300/10 px-2 py-1 text-[11px] font-semibold text-amber-200">
+                        <LockKeyhole className="h-3 w-3" />
+                        No disponible
+                      </span>
                     ) : null}
                   </div>
 
                   <p className="mt-3 text-sm leading-6 text-inverse-70">{module.description}</p>
+
+                  {isUnavailable ? (
+                    <div className="mt-3 rounded-2xl border border-amber-300/20 bg-amber-300/10 p-3 text-xs leading-5 text-amber-100">
+                      <p className="flex items-start gap-2">
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>{availability.message}</span>
+                      </p>
+                      <Link
+                        href={availability.reason === 'ACCOUNT_TYPE' ? '/settings' : '/billing'}
+                        className="mt-2 inline-flex font-semibold text-amber-200 underline"
+                      >
+                        {availability.reason === 'ACCOUNT_TYPE'
+                          ? 'Revisar modalidad'
+                          : 'Ver planes'}
+                      </Link>
+                    </div>
+                  ) : null}
 
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {module.tags.map((tag) => (
@@ -427,20 +607,22 @@ export default function OnboardingGuidePanel() {
                     <p className="text-xs text-inverse-50">{module.durationLabel}</p>
                     <button
                       type="button"
-                      disabled={isRunning}
+                      disabled={isRunning || isCheckingAvailability}
                       onClick={() => {
                         void openModule(module);
                       }}
                       className="inline-flex items-center gap-2 rounded-2xl bg-accent px-3 py-2 text-xs font-semibold text-accent-text shadow-theme-accent-sm hover:bg-accent-hover disabled:opacity-60"
                     >
-                      {isRunning ? (
+                      {isRunning || isCheckingAvailability ? (
                         <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : isUnavailable ? (
+                        <Info className="h-3.5 w-3.5" />
                       ) : isCompleted ? (
                         <RotateCcw className="h-3.5 w-3.5" />
                       ) : (
                         <Play className="h-3.5 w-3.5" />
                       )}
-                      {isCompleted ? 'Repetir' : 'Abrir recorrido'}
+                      {isUnavailable ? 'Ver aviso' : isCompleted ? 'Repetir' : 'Abrir recorrido'}
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                   </div>

@@ -10,12 +10,15 @@ import { useTenantSettings } from '@/context/TenantSettingsContext';
 import OnboardingSidebarEntry from '@/modules/onboarding/components/OnboardingSidebarEntry';
 import Avatar from '@/modules/ui/Avatar';
 import Image from 'next/image';
+import { useState } from 'react';
 
 export type DashboardNavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
 };
+
+const DEFAULT_LOGO_URL = '/bukky-logo.svg';
 
 const navTourIdByHref: Record<string, string> = {
   '/dashboard': 'dashboard-nav-dashboard',
@@ -41,7 +44,14 @@ export default function DashboardSidebar({ items, isOpen, onClose }: DashboardSi
   const router = useRouter();
   const { user, logout } = useAuth();
   const { settings } = useTenantSettings();
-  const logoUrl = settings.branding.logoUrl.trim() || '/bukky-logo.svg';
+  // El logo del negocio se carga directo desde S3 (unoptimized) igual que el
+  // resto de recursos de marca. Si una URL falla se marca en estado y se
+  // muestra el logo por defecto: mutar el atributo src desde onError deja el
+  // srcset de next/image apuntando a la URL rota y produce parpadeo.
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const tenantLogoUrl = settings.branding.logoUrl.trim();
+  const logoUrl =
+    tenantLogoUrl && failedLogoUrl !== tenantLogoUrl ? tenantLogoUrl : DEFAULT_LOGO_URL;
   const appName = settings.branding.appName.trim() || 'Bukky';
 
   const handleLogout = async () => {
@@ -72,9 +82,8 @@ export default function DashboardSidebar({ items, isOpen, onClose }: DashboardSi
                 alt={`${appName} logo`}
                 width={30}
                 height={20}
-                onError={(event) => {
-                  event.currentTarget.src = '/bukky-logo.svg';
-                }}
+                unoptimized
+                onError={() => setFailedLogoUrl(tenantLogoUrl)}
               />
               <span className="max-w-42.5 text-2xl font-semibold leading-none tracking-tight">
                 {appName}

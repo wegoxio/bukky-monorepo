@@ -100,7 +100,9 @@ export class EmployeesController {
         const mimetype = file.mimetype?.trim().toLowerCase();
         if (!ALLOWED_EMPLOYEE_AVATAR_MIME_TYPES.has(mimetype)) {
           callback(
-            new BadRequestException('Unsupported avatar format. Allowed formats: PNG, JPG, WEBP.'),
+            new BadRequestException(
+              'Formato de avatar no compatible. Formatos permitidos: PNG, JPG, WEBP.',
+            ),
             false,
           );
           return;

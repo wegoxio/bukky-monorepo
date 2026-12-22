@@ -17,11 +17,13 @@ const Context = createContext<{
   access: Access | null;
   tenant: Tenant | null;
   error: boolean;
+  ready: boolean;
   refresh: () => Promise<void>;
 }>({
   access: null,
   tenant: null,
   error: false,
+  ready: false,
   refresh: async () => {},
 });
 export const useProductAccess = () => useContext(Context);
@@ -37,12 +39,14 @@ export function ProductAccessProvider({ children }: { children: React.ReactNode 
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [access, setAccess] = useState<Access | null>(null);
   const [error, setError] = useState(false);
+  const [ready, setReady] = useState(false);
   const generation = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++generation.current;
     if (!token || user?.role !== 'TENANT_ADMIN') {
       setAccess(null);
       setTenant(null);
+      setReady(true);
       return;
     }
     try {
@@ -58,6 +62,8 @@ export function ProductAccessProvider({ children }: { children: React.ReactNode 
       if (request !== generation.current) return;
       setAccess(null);
       setError(true);
+    } finally {
+      if (request === generation.current) setReady(true);
     }
   }, [token, user?.role]);
   useEffect(() => {
@@ -71,7 +77,11 @@ export function ProductAccessProvider({ children }: { children: React.ReactNode 
       window.clearInterval(interval);
     };
   }, [refresh, pathname]);
-  return <Context.Provider value={{ access, tenant, error, refresh }}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={{ access, tenant, error, ready, refresh }}>
+      {children}
+    </Context.Provider>
+  );
 }
 
 export function ProductAccessBanner() {

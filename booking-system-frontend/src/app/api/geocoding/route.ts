@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  DEFAULT_GEOCODING_COUNTRY_ISO2,
+  getCountryMapCenter,
+  hasCountryIso2,
+} from '@/modules/locations/constants/country-centers';
 
 type GeocodingResult = {
   display_name: string;
@@ -9,6 +14,7 @@ type GeocodingResult = {
     state?: string;
     country?: string;
     postcode?: string;
+    country_code?: string;
   };
 };
 
@@ -42,13 +48,28 @@ const providerHeaders = {
   'User-Agent': 'Bukky/1.0 (develop@wegox.io)',
 };
 
-async function fetchPhoton(query: string, signal: AbortSignal): Promise<GeocodingResult[]> {
+function resolveRequestedCountry(request: NextRequest): string {
+  const requested = (request.nextUrl.searchParams.get('country') ?? '').trim().toUpperCase();
+  return hasCountryIso2(requested) ? requested : DEFAULT_GEOCODING_COUNTRY_ISO2;
+}
+
+async function fetchPhoton(
+  query: string,
+  country: string,
+  signal: AbortSignal,
+): Promise<GeocodingResult[]> {
+  const center = getCountryMapCenter(country);
   const params = new URLSearchParams({
     q: query,
-    limit: '6',
-    lang: 'es',
-    bbox: '-73.5,0.5,-59.5,12.3',
+    limit: '8',
+    // Photon solo admite default|de|en|fr; 'default' devuelve el nombre local.
+    lang: 'default',
   });
+  if (country === DEFAULT_GEOCODING_COUNTRY_ISO2) params.set('bbox', '-73.5,0.5,-59.5,12.3');
+  else {
+    params.set('lat', String(center.latitude));
+    params.set('lon', String(center.longitude));
+  }
   const response = await fetch(`https://photon.komoot.io/api?${params}`, {
     headers: providerHeaders,
     signal,
@@ -57,42 +78,45 @@ async function fetchPhoton(query: string, signal: AbortSignal): Promise<Geocodin
   if (!response.ok) throw new Error(`Photon responded ${response.status}`);
 
   const payload = (await response.json()) as { features?: PhotonFeature[] };
-  return (payload.features ?? [])
-    .filter((feature) => feature.properties.countrycode?.toUpperCase() === 'VE')
-    .map((feature) => {
-      const properties = feature.properties;
-      const displayName = [
-        properties.name,
-        [properties.housenumber, properties.street].filter(Boolean).join(' '),
-        properties.district,
-        properties.city,
-        properties.state,
-        properties.postcode,
-        properties.country,
-      ]
-        .filter(Boolean)
-        .filter((value, index, values) => values.indexOf(value) === index)
-        .join(', ');
-      return {
-        display_name: displayName,
-        lat: String(feature.geometry.coordinates[1]),
-        lon: String(feature.geometry.coordinates[0]),
-        address: {
-          city: properties.city ?? properties.district,
-          state: properties.state,
-          country: properties.country,
-          postcode: properties.postcode,
-        },
-      };
-    });
+  return (payload.features ?? []).map((feature) => {
+    const properties = feature.properties;
+    const displayName = [
+      properties.name,
+      [properties.housenumber, properties.street].filter(Boolean).join(' '),
+      properties.district,
+      properties.city,
+      properties.state,
+      properties.postcode,
+      properties.country,
+    ]
+      .filter(Boolean)
+      .filter((value, index, values) => values.indexOf(value) === index)
+      .join(', ');
+    return {
+      display_name: displayName,
+      lat: String(feature.geometry.coordinates[1]),
+      lon: String(feature.geometry.coordinates[0]),
+      address: {
+        city: properties.city ?? properties.district,
+        state: properties.state,
+        country: properties.country,
+        postcode: properties.postcode,
+        country_code: properties.countrycode,
+      },
+    };
+  });
 }
 
-async function fetchNominatim(query: string, signal: AbortSignal): Promise<GeocodingResult[]> {
+async function fetchNominatim(
+  query: string,
+  country: string,
+  signal: AbortSignal,
+): Promise<GeocodingResult[]> {
   const params = new URLSearchParams({
     q: query,
     format: 'jsonv2',
-    limit: '6',
-    countrycodes: 've',
+    limit: '8',
+    countrycodes: country.toLowerCase(),
     addressdetails: '1',
   });
   const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
@@ -103,23 +127,22 @@ async function fetchNominatim(query: string, signal: AbortSignal): Promise<Geoco
   if (!response.ok) throw new Error(`Nominatim responded ${response.status}`);
 
   const payload = (await response.json()) as NominatimResult[];
-  return payload
-    .filter((result) => result.address?.country_code?.toUpperCase() === 'VE')
-    .map((result) => ({
-      display_name: result.display_name,
-      lat: result.lat,
-      lon: result.lon,
-      address: {
-        city:
-          result.address?.city ??
-          result.address?.town ??
-          result.address?.village ??
-          result.address?.municipality,
-        state: result.address?.state,
-        country: result.address?.country,
-        postcode: result.address?.postcode,
-      },
-    }));
+  return payload.map((result) => ({
+    display_name: result.display_name,
+    lat: result.lat,
+    lon: result.lon,
+    address: {
+      city:
+        result.address?.city ??
+        result.address?.town ??
+        result.address?.village ??
+        result.address?.municipality,
+      state: result.address?.state,
+      country: result.address?.country,
+      postcode: result.address?.postcode,
+      country_code: result.address?.country_code,
+    },
+  }));
 }
 
 async function reverseNominatim(
@@ -142,7 +165,6 @@ async function reverseNominatim(
   if (!response.ok) throw new Error(`Nominatim responded ${response.status}`);
 
   const result = (await response.json()) as NominatimResult;
-  if (result.address?.country_code?.toUpperCase() !== 'VE') return null;
   return {
     display_name: result.display_name,
     lat: result.lat,
@@ -156,8 +178,15 @@ async function reverseNominatim(
       state: result.address?.state,
       country: result.address?.country,
       postcode: result.address?.postcode,
+      country_code: result.address?.country_code,
     },
   };
+}
+
+function distanceToCenter(result: GeocodingResult, latitude: number, longitude: number): number {
+  const lat = Number(result.lat);
+  const lon = Number(result.lon);
+  return Math.hypot(lat - latitude, lon - longitude);
 }
 
 export async function GET(request: NextRequest) {
@@ -188,21 +217,37 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ result });
     }
 
+    const country = resolveRequestedCountry(request);
+    const center = getCountryMapCenter(country);
     const providerResults = await Promise.allSettled([
-      fetchPhoton(`${query}, Venezuela`, controller.signal),
-      fetchNominatim(query, controller.signal),
+      fetchPhoton(`${query}, ${center.label}`, country, controller.signal),
+      fetchNominatim(query, country, controller.signal),
     ]);
-    const results = providerResults
-      .flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
-      .filter(
-        (result, index, values) =>
-          values.findIndex(
-            (candidate) =>
-              Math.abs(Number(candidate.lat) - Number(result.lat)) < 0.0001 &&
-              Math.abs(Number(candidate.lon) - Number(result.lon)) < 0.0001,
-          ) === index,
-      )
-      .slice(0, 8);
+    const providerValues = providerResults.flatMap((result) =>
+      result.status === 'fulfilled' ? result.value : [],
+    );
+    const unique = providerValues.filter(
+      (result, index, values) =>
+        values.findIndex(
+          (candidate) =>
+            Math.abs(Number(candidate.lat) - Number(result.lat)) < 0.0001 &&
+            Math.abs(Number(candidate.lon) - Number(result.lon)) < 0.0001,
+        ) === index,
+    );
+    const inCountry = unique.filter(
+      (result) => result.address?.country_code?.toUpperCase() === country,
+    );
+    // Si el país no arroja resultados se muestran los más cercanos para no dejar
+    // la búsqueda en blanco.
+    const results = (
+      inCountry.length
+        ? inCountry
+        : [...unique].sort(
+            (left, right) =>
+              distanceToCenter(left, center.latitude, center.longitude) -
+              distanceToCenter(right, center.latitude, center.longitude),
+          )
+    ).slice(0, 8);
 
     if (!results.length && providerResults.every((result) => result.status === 'rejected')) {
       throw new Error('All geocoding providers failed');

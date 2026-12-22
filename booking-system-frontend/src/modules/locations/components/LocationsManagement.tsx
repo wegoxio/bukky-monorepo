@@ -13,6 +13,12 @@ import TimezoneSelect from '@/modules/ui/TimezoneSelect';
 import TableStatsCard from '@/modules/ui/TableStatsCard';
 import { PHONE_COUNTRY_OPTIONS } from '@/modules/phone/constants/phone-country-options';
 import { getPhoneCountryOption, normalizePhoneDigits } from '@/modules/phone/utils/phone';
+import {
+  DEFAULT_COUNTRY_ISO2,
+  findCountryIso2ByName,
+  getCountryMapCenter,
+} from '@/modules/locations/constants/country-centers';
+import { detectResidenceCountryIso2 } from '@/modules/locations/utils/residence-country';
 import type { BusinessHours, Location, LocationAssignments } from '@/types/location.types';
 import {
   Building2,
@@ -63,9 +69,9 @@ const emptyForm: LocationForm = {
   state: '',
   country: '',
   postal_code: '',
-  latitude: 10.4806,
-  longitude: -66.9036,
-  timezone: 'America/Caracas',
+  latitude: 40.4168,
+  longitude: -3.7038,
+  timezone: 'Europe/Madrid',
   phone: '',
   whatsapp: '',
   email: '',
@@ -120,6 +126,8 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
   const [searchAttempted, setSearchAttempted] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [locating, setLocating] = useState(false);
+  const [mapZoom, setMapZoom] = useState(16);
+  const [countryScope, setCountryScope] = useState(DEFAULT_COUNTRY_ISO2);
   const [phoneCountry, setPhoneCountry] = useState('VE');
   const [whatsappCountry, setWhatsappCountry] = useState('VE');
   const [form, setForm] = useState<LocationForm>(emptyForm);
@@ -146,6 +154,8 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
     [items],
   );
 
+  const searchCountry = findCountryIso2ByName(form.country) ?? countryScope;
+
   useEffect(() => {
     const normalizedQuery = query.trim();
     if (!open || normalizedQuery.length < 3 || normalizedQuery === form.address_line) {
@@ -163,7 +173,10 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
     setSearchAttempted(false);
     const timer = window.setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ q: normalizedQuery });
+        const params = new URLSearchParams({
+          q: normalizedQuery,
+          country: searchCountry,
+        });
         const response = await fetch(`/api/geocoding?${params}`, { signal: controller.signal });
         if (!response.ok) throw new Error();
         const payload = (await response.json()) as { results?: Geo[] };
@@ -185,7 +198,7 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [form.address_line, open, query]);
+  }, [form.address_line, open, query, searchCountry]);
   function chooseAddress(result: Geo) {
     setForm((current) => ({
       ...current,
@@ -204,6 +217,7 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
   }
   async function chooseCoordinates(latitude: number, longitude: number) {
     setForm((current) => ({ ...current, latitude, longitude }));
+    setMapZoom(16);
     try {
       const params = new URLSearchParams({ lat: String(latitude), lon: String(longitude) });
       const response = await fetch(`/api/geocoding?${params}`);
@@ -246,21 +260,33 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
     setSearchAttempted(false);
     setSearchError('');
     if (!item) {
+      const detected = detectResidenceCountryIso2();
+      const center = getCountryMapCenter(detected);
+      const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
       setEditing(null);
+      setCountryScope(detected);
       setPhoneCountry('VE');
       setWhatsappCountry('VE');
       setForm({
         ...emptyForm,
+        latitude: center.latitude,
+        longitude: center.longitude,
+        country: center.label,
+        timezone: center.timezones.includes(browserTimezone)
+          ? browserTimezone
+          : (center.timezones[0] ?? emptyForm.timezone),
         business_hours: defaultHours.map((hour) => ({
           ...hour,
           intervals: hour.intervals.map((interval) => ({ ...interval })),
         })),
       });
+      setMapZoom(center.zoom);
       setQuery('');
       setOpen(true);
       return;
     }
     setEditing(item);
+    setCountryScope(findCountryIso2ByName(item.country) ?? detectResidenceCountryIso2());
     setPhoneCountry(detectPhoneCountry(item.phone));
     setWhatsappCountry(detectPhoneCountry(item.whatsapp));
     setForm({
@@ -283,6 +309,7 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
       business_hours: item.business_hours.length ? item.business_hours : defaultHours,
     });
     setQuery(item.address_line);
+    setMapZoom(16);
     setOpen(true);
     if (token)
       try {
@@ -661,14 +688,14 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
                               ? 'Escribe al menos 3 caracteres.'
                               : searchAttempted && !results.length
                                 ? 'No encontramos coincidencias. Prueba con calle, sector y ciudad.'
-                                : 'Búsqueda automática limitada a Venezuela.'}
+                                : `Búsqueda automática en ${getCountryMapCenter(searchCountry).label}.`}
                       </span>
                       <span className="rounded-full bg-accent-soft px-2.5 py-1 font-semibold text-accent">
-                        VE
+                        {searchCountry}
                       </span>
                     </div>
                     {results.length ? (
-                      <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-2xl border border-border bg-surface shadow-theme-modal">
+                      <div className="absolute z-20 mt-2 max-h-72 w-full overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface shadow-theme-modal">
                         {results.map((result) => (
                           <button
                             type="button"
@@ -722,6 +749,7 @@ export default function LocationsManagement({ tenantId }: { tenantId?: string })
                     <BukkyLocationMap
                       latitude={form.latitude}
                       longitude={form.longitude}
+                      zoom={mapZoom}
                       onChange={(latitude, longitude) =>
                         void chooseCoordinates(latitude, longitude)
                       }

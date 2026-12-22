@@ -64,7 +64,7 @@ La API usa el prefijo `/api`. Swagger existe solamente en desarrollo en `/api/do
 | `employees`       | Profesionales y avatares                                                                                     |
 | `bookings`        | Disponibilidad, horarios, descansos, ausencias, reservas y reprogramaciones                                  |
 | `tenant-settings` | Configuración pública, tema, branding y assets S3                                                            |
-| `notifications`   | Plantillas, ICS y entrega mediante Resend                                                                    |
+| `notifications`   | Plantillas, ICS, vista previa de correo y entrega mediante Resend                                            |
 | `reminders`       | Programación, reclamo, reintentos y recuperación de recordatorios                                            |
 | `dashboard`       | Métricas resumidas por rol/tenant                                                                            |
 | `reports`         | KPIs y exportación Excel                                                                                     |

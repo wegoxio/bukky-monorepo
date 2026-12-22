@@ -118,9 +118,11 @@ export class SpanishExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
-      const message = this.resolveMessage(exception.getResponse(), status);
+      const payload = exception.getResponse();
+      const message = this.resolveMessage(payload, status);
 
       response.status(status).json({
+        ...this.extractExtraFields(payload),
         statusCode: status,
         message,
         error: STATUS_LABELS[status] ?? 'Error',
@@ -151,6 +153,22 @@ export class SpanishExceptionFilter implements ExceptionFilter {
 
     const translated = messages.map((message) => this.translateMessage(message, status));
     return translated.length === 1 ? translated[0] : translated;
+  }
+
+  /**
+   * Conserva los campos adicionales del error original, como el `code` de los
+   * errores de negocio (`PUBLIC_BOOKING_UNAVAILABLE`, `SUBSCRIPTION_RESTRICTED`,
+   * `BUSINESS_SETUP_REQUIRED`). Son identificadores de maquina que forman parte
+   * del contrato de la API: solo se traduce el texto que lee la persona.
+   */
+  private extractExtraFields(payload: string | object): Record<string, unknown> {
+    if (typeof payload !== 'object' || payload === null) return {};
+
+    const extra: Record<string, unknown> = { ...(payload as Record<string, unknown>) };
+    delete extra.message;
+    delete extra.error;
+    delete extra.statusCode;
+    return extra;
   }
 
   private extractMessages(payload: string | object): string[] {

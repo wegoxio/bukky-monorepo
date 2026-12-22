@@ -1,6 +1,7 @@
 import {
   ArgumentsHost,
   BadRequestException,
+  ForbiddenException,
   HttpException,
   NotFoundException,
 } from '@nestjs/common';
@@ -58,6 +59,26 @@ describe('SpanishExceptionFilter', () => {
       statusCode: 400,
       message: 'El código de verificación no es válido.',
       error: 'Solicitud inválida',
+    });
+  });
+
+  it('conserva el codigo de error del contrato de la API', () => {
+    const { host, json } = createHost();
+    const filter = new SpanishExceptionFilter();
+
+    filter.catch(
+      new ForbiddenException({
+        code: 'PUBLIC_BOOKING_UNAVAILABLE',
+        message: 'Este negocio no está recibiendo nuevas reservas en este momento.',
+      }),
+      host,
+    );
+
+    expect(json).toHaveBeenCalledWith({
+      code: 'PUBLIC_BOOKING_UNAVAILABLE',
+      statusCode: 403,
+      message: 'Este negocio no está recibiendo nuevas reservas en este momento.',
+      error: 'Acceso denegado',
     });
   });
 });

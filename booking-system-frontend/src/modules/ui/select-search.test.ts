@@ -13,6 +13,19 @@ describe('Buscador de selectores', () => {
     expect(normalizeSearchText('  USD  ')).toBe('usd');
   });
 
+  it('descarta la puntuación y las letras repetidas de la búsqueda', () => {
+    expect(normalizeSearchText('d[oó]lar estadounidense')).toBe('dolar estadounidense');
+    expect(normalizeSearchText('USD, dólar')).toBe('usd dolar');
+    expect(normalizeSearchText('doolar')).toBe('dolar');
+  });
+
+  it('encuentra la moneda aunque la búsqueda traiga caracteres de más', () => {
+    expect(find('d[oó]lar estadounidense').map((o) => o.value)).toContain('USD');
+    expect(find('doolar estadounidense').map((o) => o.value)).toContain('USD');
+    expect(find('USD, dólar').map((o) => o.value)).toContain('USD');
+    expect(find('bolívar (VES)').map((o) => o.value)).toContain('VES');
+  });
+
   it('devuelve todo el catálogo cuando no hay búsqueda', () => {
     expect(find('')).toHaveLength(options.length);
     expect(find('   ')).toHaveLength(options.length);

@@ -76,7 +76,7 @@ export class S3StorageService {
     const publicBaseUrl = this.getPublicBaseUrl();
     if (!publicBaseUrl) {
       throw new ServiceUnavailableException(
-        'S3 public URL is not configured. Set AWS_REGION and AWS_S3_BUCKET.',
+        'La URL pública de S3 no está configurada. Define AWS_REGION y AWS_S3_BUCKET.',
       );
     }
 
@@ -107,7 +107,7 @@ export class S3StorageService {
   private ensureConfigured(): void {
     if (!this.s3Client || !this.bucketName || !this.region) {
       throw new ServiceUnavailableException(
-        'S3 is not configured. Set AWS_REGION, AWS_S3_BUCKET, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.',
+        'S3 no está configurado. Define AWS_REGION, AWS_S3_BUCKET, AWS_ACCESS_KEY_ID y AWS_SECRET_ACCESS_KEY.',
       );
     }
   }
@@ -117,17 +117,17 @@ export class S3StorageService {
     try {
       parsed = new URL(value);
     } catch {
-      throw new ServiceUnavailableException(`${variableName} must be a valid absolute URL.`);
+      throw new ServiceUnavailableException(`${variableName} debe ser una URL absoluta válida.`);
     }
 
     if (parsed.protocol !== 'https:') {
-      throw new ServiceUnavailableException(`${variableName} must use https.`);
+      throw new ServiceUnavailableException(`${variableName} debe usar https.`);
     }
 
     const hostname = parsed.hostname.toLowerCase();
     if (hostname.endsWith('.cloudfront.net')) {
       throw new ServiceUnavailableException(
-        `${variableName} must point directly to S3. CloudFront URLs are intentionally not allowed for public assets.`,
+        `${variableName} debe apuntar directamente a S3. Las URLs de CloudFront no están permitidas para recursos públicos.`,
       );
     }
 

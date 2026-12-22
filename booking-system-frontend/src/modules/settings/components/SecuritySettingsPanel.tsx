@@ -51,6 +51,27 @@ function browserName(userAgent: string | null) {
   return 'Navegador';
 }
 
+const MFA_CODE_PATTERN = /^\d{6}$/;
+
+function normalizeMfaCode(value: string): string {
+  return value.replace(/\s+/g, '').trim();
+}
+
+/** Valida el código de 6 dígitos antes de llamar a la API. */
+function validateMfaCode(value: string): string | null {
+  const normalized = normalizeMfaCode(value);
+
+  if (!normalized) {
+    return 'Ingresa el código de 6 dígitos de tu app autenticadora.';
+  }
+
+  if (!MFA_CODE_PATTERN.test(normalized)) {
+    return 'El código debe tener 6 dígitos.';
+  }
+
+  return null;
+}
+
 function SecurityStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl border border-border-soft bg-surface px-4 py-3">
@@ -138,9 +159,14 @@ export default function SecuritySettingsPanel() {
 
   const enableMfa = async () => {
     if (!token) return;
+    const codeError = validateMfaCode(verificationCode);
+    if (codeError) {
+      toast.error(codeError);
+      return;
+    }
     setIsWorking(true);
     try {
-      const response = await authService.enableMfa(token, verificationCode);
+      const response = await authService.enableMfa(token, normalizeMfaCode(verificationCode));
       setRecoveryCodes(response.recovery_codes);
       setSetup(null);
       setVerificationCode('');
@@ -155,9 +181,14 @@ export default function SecuritySettingsPanel() {
 
   const disableMfa = async () => {
     if (!token) return;
+    const codeError = validateMfaCode(dangerCode);
+    if (codeError) {
+      toast.error(codeError);
+      return;
+    }
     setIsWorking(true);
     try {
-      await authService.disableMfa(token, { code: dangerCode });
+      await authService.disableMfa(token, { code: normalizeMfaCode(dangerCode) });
       setDangerCode('');
       setRecoveryCodes([]);
       toast.success('Verificación en dos pasos desactivada.');
@@ -171,10 +202,15 @@ export default function SecuritySettingsPanel() {
 
   const regenerateRecoveryCodes = async () => {
     if (!token) return;
+    const codeError = validateMfaCode(dangerCode);
+    if (codeError) {
+      toast.error(codeError);
+      return;
+    }
     setIsWorking(true);
     try {
       const response = await authService.regenerateRecoveryCodes(token, {
-        code: dangerCode,
+        code: normalizeMfaCode(dangerCode),
       });
       setRecoveryCodes(response.recovery_codes);
       setDangerCode('');

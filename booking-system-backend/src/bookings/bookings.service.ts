@@ -531,7 +531,7 @@ export class BookingsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!lockedEmployee) {
-        throw new NotFoundException('No se encontrÃ³ el profesional');
+        throw new NotFoundException('No se encontró el profesional');
       }
 
       const conflictingBooking = await manager.getRepository(Booking).findOne({
@@ -914,7 +914,7 @@ export class BookingsService {
         .andWhere('booking.tenant_id = :tenantId', { tenantId })
         .getOne();
       if (!booking) {
-        throw new NotFoundException('No se encontrÃ³ la cita');
+        throw new NotFoundException('No se encontró la cita');
       }
 
       const previousStatus = booking.status;

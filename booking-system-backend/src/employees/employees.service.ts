@@ -332,13 +332,17 @@ export class EmployeesService {
     const fileSizeBytes = typeof file.size === 'number' ? file.size : file.buffer.length;
     if (fileSizeBytes > MAX_EMPLOYEE_AVATAR_SIZE_BYTES) {
       throw new BadRequestException(
-        `Avatar file too large. Maximum allowed is ${this.formatBytes(MAX_EMPLOYEE_AVATAR_SIZE_BYTES)}.`,
+        `El avatar supera el tamaño permitido. El máximo es ${this.formatBytes(
+          MAX_EMPLOYEE_AVATAR_SIZE_BYTES,
+        )}.`,
       );
     }
 
     const detectedFormat = this.detectAvatarFormat(file.buffer);
     if (!detectedFormat) {
-      throw new BadRequestException('Unsupported avatar format. Allowed formats: PNG, JPG, WEBP.');
+      throw new BadRequestException(
+        'Formato de avatar no compatible. Formatos permitidos: PNG, JPG, WEBP.',
+      );
     }
 
     const declaredMime = file.mimetype?.trim().toLowerCase();
@@ -348,7 +352,9 @@ export class EmployeesService {
       }
 
       if (!this.isMimeCompatibleWithFormat(declaredMime, detectedFormat)) {
-        throw new BadRequestException('Avatar MIME type does not match the actual file content.');
+        throw new BadRequestException(
+          'El tipo MIME del avatar no coincide con el contenido del archivo.',
+        );
       }
     }
 

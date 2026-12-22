@@ -768,7 +768,7 @@ export default function BusinessSetupWizard() {
               </>
             )}
             {stage === methodsStage && (
-              <PaymentMethodsManager onEditingChange={setEditingPayment} />
+              <PaymentMethodsManager onEditingChange={setEditingPayment} cancelLabel="Volver" />
             )}
             {stage === pricingStage && (
               <ServicePaymentEditor

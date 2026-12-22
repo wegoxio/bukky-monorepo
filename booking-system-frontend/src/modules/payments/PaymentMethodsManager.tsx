@@ -139,6 +139,7 @@ export default function PaymentMethodsManager({
   onCancel,
   onDirtyChange,
   onBusyChange,
+  cancelLabel = 'Cancelar',
 }: {
   onDirtyChange?: (dirty: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -146,6 +147,9 @@ export default function PaymentMethodsManager({
   onCancel?: () => void;
   onSaved?: () => void;
   onEditingChange?: (editing: boolean) => void;
+  // En flujos por pasos (alta del negocio) el botón no cancela nada: solo
+  // devuelve al listado de métodos, así que se rotula "Volver".
+  cancelLabel?: string;
 }) {
   const editor = useRef<HTMLDivElement>(null);
   const [optionIndex, setOptionIndex] = useState(0);
@@ -481,7 +485,7 @@ export default function PaymentMethodsManager({
                   setDraft(null);
               }}
             >
-              Cancelar
+              {cancelLabel}
             </button>
           </div>
         </div>

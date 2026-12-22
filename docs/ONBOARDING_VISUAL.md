@@ -12,6 +12,7 @@ En escritorio, el panel izquierdo reúne logotipo, mensaje de bienvenida y progr
 - `OnboardingBackdrop`: se monta en el layout raíz solamente para `/activate-account` y `/setup`. Al navegar entre ambas rutas, conserva el mismo fondo; cambiar de paso no crea otro canvas.
 - `OnboardingMesh`: carga cliente mediante `next/dynamic` sin SSR. Usa `MeshGradient` de `@paper-design/shaders-react`, versión fijada en el lockfile, velocidad 0.12, sin grano ni partículas. Limita la resolución a 700.000 píxeles y detiene el movimiento cuando la pestaña queda oculta.
 - `SetupProgress`: barra con semántica accesible, paso actual y regreso a pasos anteriores permitidos. No habilita saltarse el alta.
+- `Casillas de verificación`: las del alta (días de apertura, confirmación de reservas y monedas admitidas) se dibujan como un cuadrado de 18 px con marca blanca, no con el control nativo ni con el círculo del estilo operativo. La definición vive en `globals.css` y alcanza a las superficies operativas, los diálogos de producto y el onboarding mediante `[data-onboarding-layout]`. Los botones de radio del paso "Quién atiende" conservan su forma circular nativa.
 
 El gradiente CSS está disponible desde la primera respuesta HTML. Con `prefers-reduced-motion`, sin WebGL2, ante pérdida del contexto o error de carga/renderizado del shader se conserva el fondo estático. La preferencia de movimiento se observa también cuando cambia durante la sesión. Las transiciones de formulario se aplican al contenido, no al fondo.
 

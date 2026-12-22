@@ -16,6 +16,7 @@
      even when the dashboard has a custom/dark tenant theme. */
   color-scheme: light;
   --primary-accent: #9759ef;
+  --primary-hover: #7940c9;
   --primary-accent-text: #ffffff;
   --text-strong: #252c3a;
   --text-primary: #2f3543;
@@ -153,7 +154,7 @@
   scroll-margin-block: 20px;
   min-height: 40px;
 }
-.content :is(input[type='checkbox'], input[type='radio']) {
+.content :is(input[type='radio']) {
   accent-color: #7940c9;
 }
 .content :global(.text-purple-600) {

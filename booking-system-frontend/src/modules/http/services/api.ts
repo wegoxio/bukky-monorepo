@@ -30,7 +30,22 @@ export class ApiError extends Error {
   }
 }
 
-let refreshInFlight: Promise<string | null> | null = null;
+/**
+ * Resultado de intentar renovar la sesión con la cookie de refresh.
+ *
+ * - `refreshed`: el servidor entrego un access token nuevo.
+ * - `invalid`: el servidor rechazo la sesion (401/403). La sesion ya no es valida.
+ * - `unavailable`: el servidor no respondio de forma concluyente (red, 429, 5xx).
+ *   La sesion puede seguir vigente, asi que no se debe destruir.
+ */
+export type SessionRefreshOutcome =
+  { status: 'refreshed'; accessToken: string } | { status: 'invalid' } | { status: 'unavailable' };
+
+let refreshInFlight: Promise<SessionRefreshOutcome> | null = null;
+
+const REFRESH_MAX_ATTEMPTS = 3;
+const REFRESH_RETRY_DELAYS_MS = [250, 750];
+const TRANSIENT_STATUS_CODES = new Set([408, 425, 429, 500, 502, 503, 504]);
 
 const CONNECTION_ERROR_MESSAGE =
   'No pudimos conectar con el servidor. Intenta nuevamente en unos segundos.';
@@ -131,7 +146,15 @@ function shouldTryRefresh(endpoint: string): boolean {
   return !normalized.startsWith('/auth/login') && !normalized.startsWith('/auth/refresh');
 }
 
-async function requestFreshTokens(): Promise<string | null> {
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function readRefreshPayload(response: Response): Promise<RefreshResponse | null> {
+  return (await response.json().catch(() => null)) as RefreshResponse | null;
+}
+
+async function requestFreshTokens(): Promise<SessionRefreshOutcome> {
   const executeRefresh = async (csrfToken: string | null) =>
     safeFetch(`${API_URL}/auth/refresh`, {
       method: 'POST',
@@ -141,32 +164,64 @@ async function requestFreshTokens(): Promise<string | null> {
     });
 
   const initialCsrfToken = syncCsrfTokenFromCookie() ?? getCsrfToken();
-  let response = await executeRefresh(initialCsrfToken);
 
-  if (!response.ok && (response.status === 401 || response.status === 403)) {
-    const syncedCookieToken = syncCsrfTokenFromCookie();
-    if (syncedCookieToken && syncedCookieToken !== initialCsrfToken) {
-      response = await executeRefresh(syncedCookieToken);
+  for (let attempt = 0; attempt < REFRESH_MAX_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) await wait(REFRESH_RETRY_DELAYS_MS[attempt - 1] ?? 0);
+
+    let response: Response;
+    try {
+      response = await executeRefresh(initialCsrfToken);
+    } catch {
+      // Fallo de red: la sesion puede seguir vigente, reintentamos antes de abandonar.
+      continue;
     }
+
+    if (response.ok) {
+      const data = await readRefreshPayload(response);
+      if (!data?.access_token) {
+        clearSessionTokens();
+        return { status: 'invalid' };
+      }
+
+      setAccessToken(data.access_token);
+      syncCsrfTokenFromCookie();
+      return { status: 'refreshed', accessToken: data.access_token };
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      const syncedCookieToken = syncCsrfTokenFromCookie();
+      if (syncedCookieToken && syncedCookieToken !== initialCsrfToken) {
+        try {
+          const retried = await executeRefresh(syncedCookieToken);
+          if (retried.ok) {
+            const data = await readRefreshPayload(retried);
+            if (data?.access_token) {
+              setAccessToken(data.access_token);
+              syncCsrfTokenFromCookie();
+              return { status: 'refreshed', accessToken: data.access_token };
+            }
+          }
+        } catch {
+          // Sin cookie resincronizada seguimos con el veredicto de sesion invalida.
+        }
+      }
+
+      clearSessionTokens();
+      return { status: 'invalid' };
+    }
+
+    if (!TRANSIENT_STATUS_CODES.has(response.status)) {
+      clearSessionTokens();
+      return { status: 'invalid' };
+    }
+
+    // 408/425/429/5xx: reintentamos sin destruir la sesion.
   }
 
-  if (!response.ok) {
-    clearSessionTokens();
-    return null;
-  }
-
-  const data = (await response.json()) as RefreshResponse;
-  if (!data?.access_token) {
-    clearSessionTokens();
-    return null;
-  }
-
-  setAccessToken(data.access_token);
-  syncCsrfTokenFromCookie();
-  return data.access_token;
+  return { status: 'unavailable' };
 }
 
-export async function refreshAccessTokenWithStoredRefreshToken(): Promise<string | null> {
+export async function refreshAccessTokenWithStoredRefreshToken(): Promise<SessionRefreshOutcome> {
   if (!refreshInFlight) {
     refreshInFlight = requestFreshTokens().finally(() => {
       refreshInFlight = null;
@@ -203,9 +258,9 @@ export async function apiFetch<t>(endpoint: string, options: RequestOptions = {}
     response.status === 401 && !skipAuthRefresh && shouldTryRefresh(endpoint);
 
   if (canRetryWithRefresh) {
-    const refreshedAccessToken = await refreshAccessTokenWithStoredRefreshToken();
-    if (refreshedAccessToken) {
-      response = await executeRequest(refreshedAccessToken);
+    const refreshOutcome = await refreshAccessTokenWithStoredRefreshToken();
+    if (refreshOutcome.status === 'refreshed') {
+      response = await executeRequest(refreshOutcome.accessToken);
     }
   }
 

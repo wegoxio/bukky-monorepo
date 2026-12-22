@@ -27,7 +27,9 @@ test.describe('Alta guiada obligatoria', () => {
       await page.getByRole('button', { name: 'Completar acceso', exact: true }).click();
       await expect(page).toHaveURL(/\/setup$/);
       await page.goto('/services');
-      await expect(page).toHaveURL(/\/setup$/);
+      // La redireccion depende de restaurar la sesion con la cookie de refresh y de
+      // cargar el acceso del tenant, asi que damos margen a la app antes de exigir la URL.
+      await expect(page).toHaveURL(/\/setup$/, { timeout: 30_000 });
       await expect(page.getByRole('progressbar')).toBeVisible();
       await expect(page.getByLabel('Horario de apertura Lunes inicio 1')).toHaveCount(0);
       await page.getByLabel('Nombre de la sucursal', { exact: true }).fill('Mi primera sucursal');

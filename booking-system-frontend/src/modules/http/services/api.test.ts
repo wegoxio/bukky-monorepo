@@ -110,3 +110,79 @@ describe('apiFetch CSRF handling', () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe('https://api.example.test/api/auth/refresh');
   });
 });
+
+describe('session refresh resilience', () => {
+  afterEach(() => {
+    storage.clear();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    vi.restoreAllMocks();
+  });
+
+  it('retries the refresh when the server answers with a temporary error', async () => {
+    stubBrowser('bukky_csrf=csrf-token');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(503, { message: 'unavailable' }))
+      .mockResolvedValueOnce(jsonResponse(200, { access_token: 'access-token' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { refreshAccessTokenWithStoredRefreshToken } = await importApi();
+
+    await expect(refreshAccessTokenWithStoredRefreshToken()).resolves.toEqual({
+      status: 'refreshed',
+      accessToken: 'access-token',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries the refresh when the network fails', async () => {
+    stubBrowser('bukky_csrf=csrf-token');
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Failed to fetch'))
+      .mockResolvedValueOnce(jsonResponse(200, { access_token: 'access-token' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { refreshAccessTokenWithStoredRefreshToken } = await importApi();
+
+    await expect(refreshAccessTokenWithStoredRefreshToken()).resolves.toEqual({
+      status: 'refreshed',
+      accessToken: 'access-token',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the session when the refresh keeps failing temporarily', async () => {
+    stubBrowser('bukky_csrf=csrf-token');
+    const fetchMock = vi.fn(async () => jsonResponse(503, { message: 'unavailable' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { refreshAccessTokenWithStoredRefreshToken } = await importApi();
+    const session = await import('../../auth/services/auth-session.service');
+    session.setAccessToken('access-token');
+
+    await expect(refreshAccessTokenWithStoredRefreshToken()).resolves.toEqual({
+      status: 'unavailable',
+    });
+    expect(session.getAccessToken()).toBe('access-token');
+    expect(storage.get('bukky_csrf_current')).toBe('csrf-token');
+  });
+
+  it('closes the session when the server rejects the refresh', async () => {
+    stubBrowser('bukky_csrf=csrf-token');
+    const fetchMock = vi.fn(async () => jsonResponse(401, { message: 'expired' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { refreshAccessTokenWithStoredRefreshToken } = await importApi();
+    const session = await import('../../auth/services/auth-session.service');
+    session.setAccessToken('access-token');
+
+    await expect(refreshAccessTokenWithStoredRefreshToken()).resolves.toEqual({
+      status: 'invalid',
+    });
+    expect(session.getAccessToken()).toBeNull();
+    expect(storage.get('bukky_csrf_current')).toBeUndefined();
+  });
+});

@@ -14,6 +14,8 @@ import {
 } from '@/modules/settings/utils/theme-colors';
 import ColorPickerField from '@/modules/ui/ColorPickerField';
 import ConfirmActionModal from '@/modules/ui/ConfirmActionModal';
+import TenantEmailPreview from '@/modules/settings/components/TenantEmailPreview';
+import TenantPublicPreview from '@/modules/settings/components/TenantPublicPreview';
 import type {
   TenantThemeSettings,
   UpdateTenantSettingsPayload,
@@ -24,6 +26,7 @@ import {
   ChevronDown,
   ImageIcon,
   LoaderCircle,
+  Mail,
   Monitor,
   Palette,
   RotateCcw,
@@ -31,6 +34,7 @@ import {
   Sparkles,
   Type,
   Upload,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   type ChangeEvent,
@@ -55,6 +59,37 @@ import {
 type EditableThemeKey = 'primary' | 'secondary' | 'tertiary' | 'textPrimary' | 'textSecondary';
 
 type PanelSectionKey = 'palette' | 'branding' | 'assets';
+
+type PreviewTabKey = 'panel' | 'public' | 'email';
+
+const previewTabs: Array<{
+  value: PreviewTabKey;
+  label: string;
+  icon: LucideIcon;
+  description: string;
+}> = [
+  {
+    value: 'panel',
+    label: 'Panel',
+    icon: Monitor,
+    description:
+      'Barra lateral a la izquierda y componentes sueltos a la derecha para leer mejor la identidad visual.',
+  },
+  {
+    value: 'public',
+    label: 'Reserva pública',
+    icon: Smartphone,
+    description:
+      'La reserva que abre el cliente con el enlace o el QR del negocio, en móvil y en PC, con la paleta que estás ajustando.',
+  },
+  {
+    value: 'email',
+    label: 'Correo',
+    icon: Mail,
+    description:
+      'El correo de confirmación que recibe el cliente, con la misma paleta que estás ajustando.',
+  },
+];
 
 const editableThemeFields: Array<{
   key: EditableThemeKey;
@@ -203,6 +238,7 @@ export default function TenantSettingsPanel() {
     branding: false,
     assets: false,
   });
+  const [previewTab, setPreviewTab] = useState<PreviewTabKey>('panel');
 
   const tempLogoUrlRef = useRef<string | null>(null);
   const tempFaviconUrlRef = useRef<string | null>(null);
@@ -277,6 +313,7 @@ export default function TenantSettingsPanel() {
 
   const brandingPreviewName =
     brandingDraft.appName.trim() || defaultTenantSettings.branding.appName;
+  const activePreviewTab = previewTabs.find((tab) => tab.value === previewTab) ?? previewTabs[0];
   const brandingPreviewTitle =
     brandingDraft.windowTitle.trim() || defaultTenantSettings.branding.windowTitle;
   const hasThemeChanges = !equalEditableTheme(themeDraft, settings.theme);
@@ -458,6 +495,10 @@ export default function TenantSettingsPanel() {
               El panel ahora se controla con 5 colores editables. Hover, superficies, contrastes y
               estados se derivan automáticamente para que la personalización sea más simple y tenga
               impacto real.
+            </p>
+            <p className="mt-2 max-w-3xl text-sm text-muted">
+              Debajo de la vista previa del panel tienes la plantilla real del correo: usa la misma
+              paleta para que veas qué recibe tu cliente antes de aplicar los cambios.
             </p>
             <p className="mt-2 text-xs text-muted">
               {pendingItems
@@ -716,462 +757,499 @@ export default function TenantSettingsPanel() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-xl font-semibold text-fg-strong">Vista previa modular</h3>
-                <p className="mt-1 text-sm text-muted">
-                  Barra lateral a la izquierda y componentes sueltos a la derecha para leer mejor la
-                  identidad visual.
-                </p>
+                <p className="mt-1 text-sm text-muted">{activePreviewTab.description}</p>
               </div>
               <div className="inline-flex items-center gap-2 rounded-full border border-card-border bg-surface px-3 py-1 text-xs font-medium text-muted">
                 <Palette className="h-3.5 w-3.5 text-fg-secondary" />5 colores editables
               </div>
             </div>
 
-            <div className="mt-5 grid gap-4 xl:grid-cols-12">
-              <div
-                className="relative overflow-hidden rounded-3xl border border-card-border p-4 shadow-theme-card xl:col-span-12"
-                style={{
-                  backgroundImage:
-                    'radial-gradient(circle at top left, var(--surface-warm), transparent 36%), radial-gradient(circle at right center, var(--surface-muted), transparent 30%), linear-gradient(180deg, var(--surface), var(--surface-panel))',
-                }}
-              >
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="tablist"
+              aria-label="Vistas previas de la identidad visual"
+              className="mt-5 inline-flex flex-wrap gap-1 rounded-2xl border border-card-border bg-surface-soft p-1"
+            >
+              {previewTabs.map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={previewTab === tab.value}
+                  onClick={() => setPreviewTab(tab.value)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
+                    previewTab === tab.value
+                      ? 'bg-accent text-accent-text shadow-theme-accent-sm'
+                      : 'text-muted hover:bg-surface'
+                  }`}
+                >
+                  <tab.icon className="h-4 w-4" />
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className={previewTab === 'panel' ? 'mt-5' : 'hidden'}>
+              <div className="grid gap-4 xl:grid-cols-12">
+                <div
+                  className="relative overflow-hidden rounded-3xl border border-card-border p-4 shadow-theme-card xl:col-span-12"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(circle at top left, var(--surface-warm), transparent 36%), radial-gradient(circle at right center, var(--surface-muted), transparent 30%), linear-gradient(180deg, var(--surface), var(--surface-panel))',
+                  }}
+                >
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted">
+                      Barra lateral definida y componentes sueltos para que la paleta respire mejor.
+                    </p>
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-fg-secondary">
                       <Monitor className="h-3.5 w-3.5" />
-                      Panel
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-fg-secondary">
-                      <Smartphone className="h-3.5 w-3.5" />
-                      Reserva pública
+                      Panel operativo
                     </span>
                   </div>
-                  <p className="text-xs text-muted">
-                    Barra lateral definida y componentes sueltos para que la paleta respire mejor.
-                  </p>
-                </div>
 
-                <div className="mt-4 grid gap-4 2xl:grid-cols-[224px_minmax(0,1fr)]">
-                  <aside
-                    className="flex min-h-[420px] flex-col justify-between rounded-[30px] border border-inverse-15 p-5 shadow-theme-shell 2xl:min-h-[590px]"
-                    style={previewSidebarStyle}
-                  >
-                    <div>
-                      <div className="flex items-center gap-3">
-                        <div
-                          className="grid h-14 w-14 place-items-center rounded-[22px]"
-                          style={previewSidebarItemStyle}
-                        >
-                          <Image
-                            src={logoPreview || defaultTenantSettings.branding.logoUrl}
-                            alt="Logo de marca"
-                            width={36}
-                            height={36}
-                            unoptimized
-                            className="h-9 w-9 object-contain"
-                            onError={(event) => {
-                              event.currentTarget.src = defaultTenantSettings.branding.logoUrl;
-                            }}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-base font-semibold text-sidebar-text">
-                            {brandingPreviewName}
-                          </p>
-                          <p className="truncate text-xs text-inverse-70">Panel operativo</p>
-                        </div>
-                      </div>
-
-                      <div className="mt-8 space-y-2.5">
-                        {settingsPreviewSidebarItems.map((item) => (
+                  <div className="mt-4 grid gap-4 2xl:grid-cols-[224px_minmax(0,1fr)]">
+                    <aside
+                      className="flex min-h-[420px] flex-col justify-between rounded-[30px] border border-inverse-15 p-5 shadow-theme-shell 2xl:min-h-[590px]"
+                      style={previewSidebarStyle}
+                    >
+                      <div>
+                        <div className="flex items-center gap-3">
                           <div
-                            key={item}
-                            className="rounded-2xl px-4 py-3 text-sm font-medium transition-colors"
-                            style={
-                              item === 'Configuración'
-                                ? previewSidebarActiveStyle
-                                : item === 'Citas'
-                                  ? previewSidebarHoverStyle
-                                  : previewSidebarItemStyle
-                            }
+                            className="grid h-14 w-14 place-items-center rounded-[22px]"
+                            style={previewSidebarItemStyle}
                           >
-                            {item}
+                            <Image
+                              src={logoPreview || defaultTenantSettings.branding.logoUrl}
+                              alt="Logo de marca"
+                              width={36}
+                              height={36}
+                              unoptimized
+                              className="h-9 w-9 object-contain"
+                              onError={(event) => {
+                                event.currentTarget.src = defaultTenantSettings.branding.logoUrl;
+                              }}
+                            />
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  </aside>
-
-                  <div className="grid auto-rows-min gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(300px,0.92fr)]">
-                    <section className="rounded-[28px] border border-card-border bg-surface p-4 shadow-theme-card lg:col-span-2">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-                            Vista del negocio
-                          </p>
-                          <p className="mt-1 text-lg font-semibold text-fg-strong">
-                            {brandingPreviewTitle}
-                          </p>
-                          <p className="mt-2 max-w-2xl text-sm text-fg-secondary">
-                            La identidad se siente en tarjetas, estados y CTAs sin cortar la
-                            composición del panel.
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <button className="rounded-xl border border-border-strong bg-surface-soft px-3 py-2 text-xs font-semibold text-neutral transition-colors hover:bg-secondary-hover">
-                            Ver analítica
-                          </button>
-                          <button className="rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-accent-text shadow-theme-accent">
-                            Nueva reserva
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                        {settingsPreviewMetrics.map((item) => (
-                          <div
-                            key={item.label}
-                            className="rounded-[22px] border border-card-border bg-surface-soft px-4 py-3"
-                          >
-                            <p className="text-xs uppercase tracking-[0.12em] text-muted">
-                              {item.label}
+                          <div className="min-w-0">
+                            <p className="truncate text-base font-semibold text-sidebar-text">
+                              {brandingPreviewName}
                             </p>
-                            <p className="mt-2 text-2xl font-semibold text-fg-strong">
-                              {item.value}
-                            </p>
-                            <p className="mt-1 text-xs text-fg-secondary">{item.detail}</p>
+                            <p className="truncate text-xs text-inverse-70">Panel operativo</p>
                           </div>
-                        ))}
-                      </div>
-                    </section>
-
-                    <section className="rounded-[28px] border border-card-border bg-surface p-4 shadow-theme-card">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.12em] text-muted">
-                            Próximas citas
-                          </p>
-                          <p className="mt-1 text-base font-semibold text-fg-strong">
-                            Agenda operativa
-                          </p>
                         </div>
-                        <span className="rounded-full bg-surface-warning-soft px-2.5 py-1 text-[11px] font-semibold text-warning">
-                          Live
-                        </span>
-                      </div>
 
-                      <div className="mt-4 space-y-2">
-                        {settingsPreviewAppointments.map((item) => (
-                          <div
-                            key={`${item.customer}-${item.time}`}
-                            className="flex items-center justify-between rounded-2xl border border-border-soft bg-surface-soft px-3 py-2.5"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-medium text-fg-strong">
-                                {item.customer}
-                              </p>
-                              <p className="truncate text-xs text-fg-secondary">{item.service}</p>
-                            </div>
-                            <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-neutral">
-                              {item.time}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-
-                    <section className="rounded-[28px] border border-card-border bg-gradient-to-b from-surface-warm via-surface to-surface-soft p-4 shadow-theme-card">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-                            Reserva pública
-                          </p>
-                          <p className="mt-1 text-base font-semibold text-fg-strong">
-                            {brandingPreviewName}
-                          </p>
-                        </div>
-                        <div className="grid h-12 w-12 place-items-center rounded-[18px] border border-card-border bg-surface">
-                          <Image
-                            src={logoPreview || defaultTenantSettings.branding.logoUrl}
-                            alt="Vista previa de marca"
-                            width={28}
-                            height={28}
-                            unoptimized
-                            className="h-7 w-7 object-contain"
-                            onError={(event) => {
-                              event.currentTarget.src = defaultTenantSettings.branding.logoUrl;
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="mt-4 rounded-[22px] border border-card-border bg-surface p-4">
-                        <p className="text-xs uppercase tracking-[0.12em] text-muted">
-                          Servicio destacado
-                        </p>
-                        <p className="mt-1 text-lg font-semibold text-fg-strong">
-                          Reserva clara y más premium
-                        </p>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {settingsPreviewPublicServices.map((item, index) => (
-                            <span
+                        <div className="mt-8 space-y-2.5">
+                          {settingsPreviewSidebarItems.map((item) => (
+                            <div
                               key={item}
-                              className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
-                                index === 0
-                                  ? 'bg-accent text-accent-text shadow-theme-accent-sm'
-                                  : 'border border-card-border bg-surface-soft text-fg-secondary'
-                              }`}
+                              className="rounded-2xl px-4 py-3 text-sm font-medium transition-colors"
+                              style={
+                                item === 'Configuración'
+                                  ? previewSidebarActiveStyle
+                                  : item === 'Citas'
+                                    ? previewSidebarHoverStyle
+                                    : previewSidebarItemStyle
+                              }
                             >
                               {item}
-                            </span>
+                            </div>
                           ))}
                         </div>
                       </div>
-                    </section>
+                    </aside>
 
-                    <section className="rounded-[28px] border border-card-border bg-surface p-4 shadow-theme-card">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.12em] text-muted">
-                            Señales de interfaz
-                          </p>
-                          <p className="mt-1 text-base font-semibold text-fg-strong">
-                            Estados y ritmo visual
-                          </p>
-                        </div>
-                        <span className="rounded-full border border-card-border bg-surface-soft px-2.5 py-1 text-[11px] font-semibold text-fg-secondary">
-                          auto
-                        </span>
-                      </div>
-
-                      <div className="mt-4 space-y-3">
-                        {settingsPreviewSignals.map((item) => (
-                          <div key={item.label}>
-                            <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
-                              <span className="font-medium text-fg-secondary">{item.label}</span>
-                              <span className="font-semibold text-fg-strong">{item.value}</span>
-                            </div>
-                            <div className="h-2 rounded-full bg-surface-soft">
-                              <div
-                                className="h-2 rounded-full"
-                                style={{ width: `${item.progress}%`, backgroundColor: item.color }}
-                              />
-                            </div>
+                    <div className="grid auto-rows-min gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(300px,0.92fr)]">
+                      <section className="rounded-[28px] border border-card-border bg-surface p-4 shadow-theme-card lg:col-span-2">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+                              Vista del negocio
+                            </p>
+                            <p className="mt-1 text-lg font-semibold text-fg-strong">
+                              {brandingPreviewTitle}
+                            </p>
+                            <p className="mt-2 max-w-2xl text-sm text-fg-secondary">
+                              La identidad se siente en tarjetas, estados y CTAs sin cortar la
+                              composición del panel.
+                            </p>
                           </div>
-                        ))}
-                      </div>
-
-                      <div className="mt-4 grid sm:grid-cols-1 grid-cols-2 gap-2">
-                        <div className="rounded-2xl border border-border-soft bg-surface-soft px-3 py-2">
-                          <p className="text-[11px] uppercase tracking-[0.12em] text-muted">
-                            Contraste
-                          </p>
-                          <p className="mt-1 text-sm font-semibold text-fg-strong">
-                            claro y legible
-                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <button className="rounded-xl border border-border-strong bg-surface-soft px-3 py-2 text-xs font-semibold text-neutral transition-colors hover:bg-secondary-hover">
+                              Ver analítica
+                            </button>
+                            <button className="rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-accent-text shadow-theme-accent">
+                              Nueva reserva
+                            </button>
+                          </div>
                         </div>
-                        <div className="rounded-2xl border border-border-soft bg-surface-soft px-3 py-2">
-                          <p className="text-[11px] uppercase tracking-[0.12em] text-muted">
-                            Superficies
-                          </p>
-                          <p className="mt-1 text-sm font-semibold text-fg-strong">
-                            suaves y ordenadas
-                          </p>
-                        </div>
-                      </div>
-                    </section>
 
-                    <section className="rounded-[28px] border border-card-border bg-surface p-4 shadow-theme-card">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.12em] text-muted">Slots</p>
-                          <p className="mt-1 text-base font-semibold text-fg-strong">
-                            Horarios disponibles
-                          </p>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                          {settingsPreviewMetrics.map((item) => (
+                            <div
+                              key={item.label}
+                              className="rounded-[22px] border border-card-border bg-surface-soft px-4 py-3"
+                            >
+                              <p className="text-xs uppercase tracking-[0.12em] text-muted">
+                                {item.label}
+                              </p>
+                              <p className="mt-2 text-2xl font-semibold text-fg-strong">
+                                {item.value}
+                              </p>
+                              <p className="mt-1 text-xs text-fg-secondary">{item.detail}</p>
+                            </div>
+                          ))}
                         </div>
-                        <span className="rounded-full bg-surface-warning-soft px-2.5 py-1 text-[11px] font-semibold text-warning">
-                          hoy
-                        </span>
-                      </div>
+                      </section>
 
-                      <div className="mt-4 grid grid-cols-3 gap-2">
-                        {settingsPreviewAppointments.map((item, index) => (
-                          <span
-                            key={`${item.time}-slot`}
-                            className={`rounded-xl border px-2 py-2 text-center text-[11px] font-semibold ${
-                              index === 1
-                                ? 'border-border-warning bg-surface-warning-soft text-warning'
-                                : 'border-card-border bg-surface-soft text-fg-secondary'
-                            }`}
-                          >
-                            {item.time}
+                      <section className="rounded-[28px] border border-card-border bg-surface p-4 shadow-theme-card">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs uppercase tracking-[0.12em] text-muted">
+                              Próximas citas
+                            </p>
+                            <p className="mt-1 text-base font-semibold text-fg-strong">
+                              Agenda operativa
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-surface-warning-soft px-2.5 py-1 text-[11px] font-semibold text-warning">
+                            Live
                           </span>
-                        ))}
-                      </div>
+                        </div>
 
-                      <button className="mt-4 w-full rounded-xl bg-accent px-3 py-2.5 text-sm font-semibold text-accent-text shadow-theme-accent">
-                        Confirmar cita
-                      </button>
-                      <p className="mt-2 text-center text-xs text-muted">
-                        El cliente final percibe la marca en un bloque propio, sin recortes raros.
-                      </p>
-                    </section>
-                  </div>
-                </div>
-              </div>
+                        <div className="mt-4 space-y-2">
+                          {settingsPreviewAppointments.map((item) => (
+                            <div
+                              key={`${item.customer}-${item.time}`}
+                              className="flex items-center justify-between rounded-2xl border border-border-soft bg-surface-soft px-3 py-2.5"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-medium text-fg-strong">
+                                  {item.customer}
+                                </p>
+                                <p className="truncate text-xs text-fg-secondary">{item.service}</p>
+                              </div>
+                              <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-neutral">
+                                {item.time}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
 
-              <div className="rounded-3xl border border-card-border bg-surface p-4 xl:col-span-6">
-                <h4 className="text-sm font-semibold text-fg-strong">Jerarquia tipografica</h4>
-                <div className="mt-3 space-y-2 rounded-2xl border border-border-soft bg-surface-soft p-4">
-                  <p className="text-base font-semibold text-fg-strong">
-                    Heading fuerte para elementos clave
-                  </p>
-                  <p className="text-sm text-fg">
-                    Texto principal para lectura normal y contenido productivo.
-                  </p>
-                  <p className="text-sm text-fg-secondary">
-                    Texto de soporte para metadata y contexto.
-                  </p>
-                  <p className="text-sm text-muted">
-                    Texto muted para notas o estados menos importantes.
-                  </p>
-                </div>
-
-                <div className="mt-4 rounded-2xl border border-card-border bg-surface-soft p-4">
-                  <p className="text-xs uppercase tracking-[0.12em] text-muted">
-                    Vista previa de marca
-                  </p>
-                  <div className="mt-3 flex items-center gap-3">
-                    <div className="grid h-14 w-14 place-items-center rounded-2xl border border-card-border bg-surface">
-                      <Image
-                        src={logoPreview || defaultTenantSettings.branding.logoUrl}
-                        alt="Vista previa de marca"
-                        width={36}
-                        height={36}
-                        unoptimized
-                        className="h-9 w-9 object-contain"
-                        onError={(event) => {
-                          event.currentTarget.src = defaultTenantSettings.branding.logoUrl;
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <p className="text-lg font-semibold text-fg-strong">{brandingPreviewName}</p>
-                      <p className="text-sm text-fg-secondary">{brandingPreviewTitle}</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-2 gap-2">
-                    <div className="rounded-2xl border border-border-soft bg-surface px-3 py-2">
-                      <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Logo</p>
-                      <p className="mt-1 text-sm font-semibold text-fg-strong">presencia clara</p>
-                    </div>
-                    <div className="rounded-2xl border border-border-soft bg-surface px-3 py-2">
-                      <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Tono</p>
-                      <p className="mt-1 text-sm font-semibold text-fg-strong">marca cohesionada</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-3xl border border-card-border bg-surface p-4 xl:col-span-6">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-sm font-semibold text-fg-strong">Pulso de datos</h4>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-surface-soft px-2.5 py-1 text-[11px] font-medium text-fg-secondary">
-                    <BarChart3 className="h-3.5 w-3.5" />
-                    ritmo en vivo
-                  </span>
-                </div>
-                <div className="mt-3 rounded-2xl border border-border-soft bg-surface-soft p-3">
-                  <div className="mb-2 flex items-center gap-3 text-[11px] text-muted">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-accent" />
-                      Ingresos
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-chart-secondary" />
-                      Citas
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-chart-tertiary" />
-                      Canceladas
-                    </span>
-                  </div>
-                  <div className="h-44">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart
-                        data={settingsDemoChartData}
-                        margin={{ top: 6, right: 8, left: -10, bottom: 0 }}
-                      >
-                        <defs>
-                          <linearGradient
-                            id="settingsPreviewRevenueGradient"
-                            x1="0"
-                            y1="0"
-                            x2="0"
-                            y2="1"
-                          >
-                            <stop
-                              offset="5%"
-                              stopColor="var(--chart-primary-soft)"
-                              stopOpacity={0.32}
+                      <section className="rounded-[28px] border border-card-border bg-gradient-to-b from-surface-warm via-surface to-surface-soft p-4 shadow-theme-card">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+                              Reserva pública
+                            </p>
+                            <p className="mt-1 text-base font-semibold text-fg-strong">
+                              {brandingPreviewName}
+                            </p>
+                          </div>
+                          <div className="grid h-12 w-12 place-items-center rounded-[18px] border border-card-border bg-surface">
+                            <Image
+                              src={logoPreview || defaultTenantSettings.branding.logoUrl}
+                              alt="Vista previa de marca"
+                              width={28}
+                              height={28}
+                              unoptimized
+                              className="h-7 w-7 object-contain"
+                              onError={(event) => {
+                                event.currentTarget.src = defaultTenantSettings.branding.logoUrl;
+                              }}
                             />
-                            <stop
-                              offset="95%"
-                              stopColor="var(--chart-primary-soft)"
-                              stopOpacity={0.04}
-                            />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid
-                          stroke="var(--chart-grid)"
-                          strokeDasharray="4 4"
-                          vertical={false}
-                        />
-                        <XAxis
-                          dataKey="label"
-                          tickLine={false}
-                          axisLine={false}
-                          tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
-                        />
-                        <Tooltip
-                          cursor={{ stroke: 'var(--chart-cursor)', strokeWidth: 1 }}
-                          contentStyle={{
-                            borderRadius: 10,
-                            border: '1px solid var(--chart-tooltip-border)',
-                            background: 'var(--chart-tooltip-bg)',
-                            boxShadow: 'var(--shadow-row)',
+                          </div>
+                        </div>
+
+                        <div className="mt-4 rounded-[22px] border border-card-border bg-surface p-4">
+                          <p className="text-xs uppercase tracking-[0.12em] text-muted">
+                            Servicio destacado
+                          </p>
+                          <p className="mt-1 text-lg font-semibold text-fg-strong">
+                            Reserva clara y más premium
+                          </p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {settingsPreviewPublicServices.map((item, index) => (
+                              <span
+                                key={item}
+                                className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                                  index === 0
+                                    ? 'bg-accent text-accent-text shadow-theme-accent-sm'
+                                    : 'border border-card-border bg-surface-soft text-fg-secondary'
+                                }`}
+                              >
+                                {item}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </section>
+
+                      <section className="rounded-[28px] border border-card-border bg-surface p-4 shadow-theme-card">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs uppercase tracking-[0.12em] text-muted">
+                              Señales de interfaz
+                            </p>
+                            <p className="mt-1 text-base font-semibold text-fg-strong">
+                              Estados y ritmo visual
+                            </p>
+                          </div>
+                          <span className="rounded-full border border-card-border bg-surface-soft px-2.5 py-1 text-[11px] font-semibold text-fg-secondary">
+                            auto
+                          </span>
+                        </div>
+
+                        <div className="mt-4 space-y-3">
+                          {settingsPreviewSignals.map((item) => (
+                            <div key={item.label}>
+                              <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+                                <span className="font-medium text-fg-secondary">{item.label}</span>
+                                <span className="font-semibold text-fg-strong">{item.value}</span>
+                              </div>
+                              <div className="h-2 rounded-full bg-surface-soft">
+                                <div
+                                  className="h-2 rounded-full"
+                                  style={{
+                                    width: `${item.progress}%`,
+                                    backgroundColor: item.color,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="mt-4 grid sm:grid-cols-1 grid-cols-2 gap-2">
+                          <div className="rounded-2xl border border-border-soft bg-surface-soft px-3 py-2">
+                            <p className="text-[11px] uppercase tracking-[0.12em] text-muted">
+                              Contraste
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-fg-strong">
+                              claro y legible
+                            </p>
+                          </div>
+                          <div className="rounded-2xl border border-border-soft bg-surface-soft px-3 py-2">
+                            <p className="text-[11px] uppercase tracking-[0.12em] text-muted">
+                              Superficies
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-fg-strong">
+                              suaves y ordenadas
+                            </p>
+                          </div>
+                        </div>
+                      </section>
+
+                      <section className="rounded-[28px] border border-card-border bg-surface p-4 shadow-theme-card">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className="text-xs uppercase tracking-[0.12em] text-muted">Slots</p>
+                            <p className="mt-1 text-base font-semibold text-fg-strong">
+                              Horarios disponibles
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-surface-warning-soft px-2.5 py-1 text-[11px] font-semibold text-warning">
+                            hoy
+                          </span>
+                        </div>
+
+                        <div className="mt-4 grid grid-cols-3 gap-2">
+                          {settingsPreviewAppointments.map((item, index) => (
+                            <span
+                              key={`${item.time}-slot`}
+                              className={`rounded-xl border px-2 py-2 text-center text-[11px] font-semibold ${
+                                index === 1
+                                  ? 'border-border-warning bg-surface-warning-soft text-warning'
+                                  : 'border-card-border bg-surface-soft text-fg-secondary'
+                              }`}
+                            >
+                              {item.time}
+                            </span>
+                          ))}
+                        </div>
+
+                        <button className="mt-4 w-full rounded-xl bg-accent px-3 py-2.5 text-sm font-semibold text-accent-text shadow-theme-accent">
+                          Confirmar cita
+                        </button>
+                        <p className="mt-2 text-center text-xs text-muted">
+                          El cliente final percibe la marca en un bloque propio, sin recortes raros.
+                        </p>
+                      </section>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-3xl border border-card-border bg-surface p-4 xl:col-span-6">
+                  <h4 className="text-sm font-semibold text-fg-strong">Jerarquia tipografica</h4>
+                  <div className="mt-3 space-y-2 rounded-2xl border border-border-soft bg-surface-soft p-4">
+                    <p className="text-base font-semibold text-fg-strong">
+                      Heading fuerte para elementos clave
+                    </p>
+                    <p className="text-sm text-fg">
+                      Texto principal para lectura normal y contenido productivo.
+                    </p>
+                    <p className="text-sm text-fg-secondary">
+                      Texto de soporte para metadata y contexto.
+                    </p>
+                    <p className="text-sm text-muted">
+                      Texto muted para notas o estados menos importantes.
+                    </p>
+                  </div>
+
+                  <div className="mt-4 rounded-2xl border border-card-border bg-surface-soft p-4">
+                    <p className="text-xs uppercase tracking-[0.12em] text-muted">
+                      Vista previa de marca
+                    </p>
+                    <div className="mt-3 flex items-center gap-3">
+                      <div className="grid h-14 w-14 place-items-center rounded-2xl border border-card-border bg-surface">
+                        <Image
+                          src={logoPreview || defaultTenantSettings.branding.logoUrl}
+                          alt="Vista previa de marca"
+                          width={36}
+                          height={36}
+                          unoptimized
+                          className="h-9 w-9 object-contain"
+                          onError={(event) => {
+                            event.currentTarget.src = defaultTenantSettings.branding.logoUrl;
                           }}
                         />
-                        <Area
-                          type="monotone"
-                          dataKey="revenue"
-                          stroke="var(--chart-primary)"
-                          strokeWidth={2}
-                          fill="url(#settingsPreviewRevenueGradient)"
-                          dot={{ fill: 'var(--chart-primary)', r: 2.5 }}
-                          activeDot={{ r: 4 }}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="bookings"
-                          stroke="var(--chart-secondary)"
-                          strokeWidth={1.7}
-                          dot={{ fill: 'var(--chart-secondary)', r: 2 }}
-                          activeDot={{ r: 3 }}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="cancelled"
-                          stroke="var(--chart-tertiary)"
-                          strokeWidth={1.4}
-                          strokeDasharray="3 3"
-                          dot={false}
-                        />
-                      </ComposedChart>
-                    </ResponsiveContainer>
+                      </div>
+                      <div>
+                        <p className="text-lg font-semibold text-fg-strong">
+                          {brandingPreviewName}
+                        </p>
+                        <p className="text-sm text-fg-secondary">{brandingPreviewTitle}</p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-2 gap-2">
+                      <div className="rounded-2xl border border-border-soft bg-surface px-3 py-2">
+                        <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Logo</p>
+                        <p className="mt-1 text-sm font-semibold text-fg-strong">presencia clara</p>
+                      </div>
+                      <div className="rounded-2xl border border-border-soft bg-surface px-3 py-2">
+                        <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Tono</p>
+                        <p className="mt-1 text-sm font-semibold text-fg-strong">
+                          marca cohesionada
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-3xl border border-card-border bg-surface p-4 xl:col-span-6">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-semibold text-fg-strong">Pulso de datos</h4>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-surface-soft px-2.5 py-1 text-[11px] font-medium text-fg-secondary">
+                      <BarChart3 className="h-3.5 w-3.5" />
+                      ritmo en vivo
+                    </span>
+                  </div>
+                  <div className="mt-3 rounded-2xl border border-border-soft bg-surface-soft p-3">
+                    <div className="mb-2 flex items-center gap-3 text-[11px] text-muted">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-accent" />
+                        Ingresos
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-chart-secondary" />
+                        Citas
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-chart-tertiary" />
+                        Canceladas
+                      </span>
+                    </div>
+                    <div className="h-44">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart
+                          data={settingsDemoChartData}
+                          margin={{ top: 6, right: 8, left: -10, bottom: 0 }}
+                        >
+                          <defs>
+                            <linearGradient
+                              id="settingsPreviewRevenueGradient"
+                              x1="0"
+                              y1="0"
+                              x2="0"
+                              y2="1"
+                            >
+                              <stop
+                                offset="5%"
+                                stopColor="var(--chart-primary-soft)"
+                                stopOpacity={0.32}
+                              />
+                              <stop
+                                offset="95%"
+                                stopColor="var(--chart-primary-soft)"
+                                stopOpacity={0.04}
+                              />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid
+                            stroke="var(--chart-grid)"
+                            strokeDasharray="4 4"
+                            vertical={false}
+                          />
+                          <XAxis
+                            dataKey="label"
+                            tickLine={false}
+                            axisLine={false}
+                            tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
+                          />
+                          <Tooltip
+                            cursor={{ stroke: 'var(--chart-cursor)', strokeWidth: 1 }}
+                            contentStyle={{
+                              borderRadius: 10,
+                              border: '1px solid var(--chart-tooltip-border)',
+                              background: 'var(--chart-tooltip-bg)',
+                              boxShadow: 'var(--shadow-row)',
+                            }}
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="revenue"
+                            stroke="var(--chart-primary)"
+                            strokeWidth={2}
+                            fill="url(#settingsPreviewRevenueGradient)"
+                            dot={{ fill: 'var(--chart-primary)', r: 2.5 }}
+                            activeDot={{ r: 4 }}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="bookings"
+                            stroke="var(--chart-secondary)"
+                            strokeWidth={1.7}
+                            dot={{ fill: 'var(--chart-secondary)', r: 2 }}
+                            activeDot={{ r: 3 }}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="cancelled"
+                            stroke="var(--chart-tertiary)"
+                            strokeWidth={1.4}
+                            strokeDasharray="3 3"
+                            dot={false}
+                          />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div className={previewTab === 'public' ? 'mt-5' : 'hidden'}>
+              <TenantPublicPreview appName={brandingPreviewName} logoUrl={logoPreview} />
+            </div>
+
+            <div className={previewTab === 'email' ? 'mt-5' : 'hidden'}>
+              <TenantEmailPreview
+                theme={themeDraft}
+                appName={brandingPreviewName}
+                logoUrl={logoPreview}
+                active={previewTab === 'email'}
+              />
             </div>
           </article>
         </div>

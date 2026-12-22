@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TenantSettingsModule } from '../tenant-settings/tenant-settings.module';
 import { Tenant } from '../tenant/entities/tenant.entity';
 import { Location } from '../locations/entities/location.entity';
+import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { EMAIL_PROVIDER } from './providers/email-provider.interface';
 import { ResendEmailProvider } from './providers/resend-email.provider';
@@ -14,6 +15,7 @@ import { ResendEmailProvider } from './providers/resend-email.provider';
     TypeOrmModule.forFeature([Tenant, Location]),
     forwardRef(() => TenantSettingsModule),
   ],
+  controllers: [NotificationsController],
   providers: [
     NotificationsService,
     ResendEmailProvider,

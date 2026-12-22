@@ -39,7 +39,7 @@ function getInitials(label: string) {
     .join('');
 }
 
-function OptionVisual({ option }: { option: SelectOption }) {
+export function OptionVisual({ option }: { option: SelectOption }) {
   const [imageFailed, setImageFailed] = useState(false);
   const Icon = option.icon;
   const initials = option.initials ?? getInitials(option.label);
